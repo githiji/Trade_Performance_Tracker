@@ -1,64 +1,156 @@
-from django.shortcuts import render, redirect
-from .models import Trade
-from .forms import TradeForm
-from .my_funcs import readfile, mt5_auto_collect
-from django.db.models import Sum, Avg
 import json
-from django.core.serializers.json import DjangoJSONEncoder
-from django.contrib.auth.decorators import login_required
 
-# Create your views here.
-@login_required(login_url='/login')
-def index(request):
-    return render(request, 'trading/index.html')
-# and when i check the value of form it retturns this 
-# <TradeForm bound=True, valid=Unknown, fields=(file;notes)>
+from django.contrib.auth.decorators import login_required
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db.models import Avg, Sum
+from django.shortcuts import redirect, render
+from django.utils.dateparse import parse_date
+
+from .forms import StartingBalanceForm, TradeForm
+from .models import Tag, Trade, UserProfile
+from .my_funcs import mt5_auto_collect, readfile
+
+
+def _trade_model_has_field(field_name):
+    return any(field.name == field_name for field in Trade._meta.fields)
+
+
 @login_required(login_url='/login')
 def collect_trades(request):
-   
     if request.method == "POST":
-        form = TradeForm(request.POST, request.FILES)
+        try:
+            form = TradeForm(request.POST, request.FILES, user=request.user)
+        except TypeError:
+            form = TradeForm(request.POST, request.FILES)
+
         if form.is_valid():
-            if request.post.get('mt5')== 'collected':
+            tags = form.cleaned_data.get('tags', [])
+            trades = []
+            notes = form.cleaned_data.get('notes', '')
+
+            if request.POST.get('mt5') == 'collected':
                 trades = mt5_auto_collect()
+                if not trades:
+                    form.add_error(None, "No trades collected from MT5.")
+                    return render(request, 'trading/add.html', {"form": form})
             else:
                 html_file = form.cleaned_data['file']
-                content = html_file.read().decode('utf-8')
-                trades = readfile(content)
-                notes = form.cleaned_data['notes']
-                
-            for trade in trades:
-                Trade.objects.create(
-                    user = request.user,
-                    date=trade["open_time"],
-                    instrument=trade["symbol"],
-                    direction=trade["type"],
-                    entry_price=trade["entry_price"],
-                    exit_price=trade["exit_price"],
-                    lot_size=trade["lot_size"],
-                    notes=notes,
-                    profit_loss=trade["profit"]
-                )
+                try:
+                    trades = readfile(html_file.read())
+                except Exception as e:
+                    form.add_error('file', f"Error reading file: {e}")
+                    return render(request, 'trading/add.html', {"form": form})
 
-            return redirect('dash')
-        else:
-            return render(request, 'trading/add.html', {"form":form})
-        
-    else:
+            has_unique_id = _trade_model_has_field("unique_id")
+
+            for trade_data in trades:
+                unique_id = trade_data.get("unique_id") or trade_data.get("ticket")
+
+                if has_unique_id and unique_id and Trade.objects.filter(
+                    unique_id=str(unique_id),
+                    user=request.user,
+                ).exists():
+                    continue
+
+                create_kwargs = {
+                    "user": request.user,
+                    "date": trade_data["open_time"],
+                    "instrument": trade_data["symbol"],
+                    "direction": trade_data["type"],
+                    "entry_price": trade_data["entry_price"],
+                    "exit_price": trade_data["exit_price"],
+                    "lot_size": trade_data["lot_size"],
+                    "notes": notes,
+                    "profit_loss": trade_data.get("profit") or trade_data.get("profit_loss", 0.0),
+                }
+
+                if has_unique_id and unique_id:
+                    create_kwargs["unique_id"] = str(unique_id)
+
+                trade = Trade.objects.create(**create_kwargs)
+                trade.tags.set(tags)
+
+            return redirect('dashboard')
+
+        return render(request, 'trading/add.html', {"form": form})
+
+    try:
+        form = TradeForm(user=request.user)
+    except TypeError:
         form = TradeForm()
-        return render(request, 'trading/add.html', {"form":form})
-    
+
+    return render(request, 'trading/add.html', {"form": form})
+
+
 @login_required(login_url='/login')
 def dashboard(request):
-    trades = Trade.objects.filter(user=request.user).order_by('date')
-    dates = [t.date.strftime('%Y-%m-%d') for t in trades]
-    profits = [t.profit_loss for t in trades]
+    profile, created = UserProfile.objects.get_or_create(user=request.user)
+
+    if request.method == "POST" and "balance_submit" in request.POST:
+        balance_form = StartingBalanceForm(request.POST, instance=profile)
+        if balance_form.is_valid():
+            balance_form.save()
+            return redirect('dashboard')
+    else:
+        balance_form = StartingBalanceForm(instance=profile)
+
+    trades = Trade.objects.filter(user=request.user)
+    tag_id = request.GET.get('tag')
+    instrument = request.GET.get('instrument')
+    direction = request.GET.get('direction')
+    start_date = request.GET.get('start_date')
+    end_date = request.GET.get('end_date')
+    result = request.GET.get('result')
+
+    if tag_id:
+        trades = trades.filter(tags__id=tag_id)
+    if instrument:
+        trades = trades.filter(instrument__icontains=instrument)
+    if direction:
+        trades = trades.filter(direction=direction)
+    if start_date:
+        trades = trades.filter(date__gte=parse_date(start_date))
+    if end_date:
+        trades = trades.filter(date__lte=parse_date(end_date))
+    if result == 'profit':
+        trades = trades.filter(profit_loss__gt=0)
+    elif result == 'loss':
+        trades = trades.filter(profit_loss__lt=0)
+
+    display_trades = trades.order_by('-date')
+    equity_trades = trades.order_by('date')
+
+    starting_balance = profile.starting_balance or 0
+    running_total = starting_balance
+    equity = []
+    labels = []
+
+    for trade in equity_trades:
+        running_total += trade.profit_loss or 0
+        equity.append(float(running_total))
+        labels.append(trade.date.strftime('%Y-%m-%d'))
+
+    total_pnl = trades.aggregate(Sum('profit_loss'))['profit_loss__sum'] or 0
+    avg_pnl = trades.aggregate(Avg('profit_loss'))['profit_loss__avg'] or 0
+    total_trades = trades.count()
+    wins = trades.filter(profit_loss__gt=0).count()
+    win_rate = round((wins / total_trades) * 100, 2) if total_trades else 0
+
+    dates = [trade.date.strftime('%Y-%m-%d') for trade in equity_trades]
+    profits = [float(trade.profit_loss or 0) for trade in equity_trades]
 
     context = {
-        'trades': trades,
+        'trades': display_trades,
+        'equity': equity,
+        'labels': labels,
         'dates_json': json.dumps(dates, cls=DjangoJSONEncoder),
         'profits_json': json.dumps(profits, cls=DjangoJSONEncoder),
+        'avg_pnl': round(avg_pnl, 2),
+        'total_pnl': round(total_pnl, 2),
+        'win_rate': win_rate,
+        'tags': Tag.objects.filter(user=request.user),
+        'selected_tag': int(tag_id) if tag_id else None,
+        'balance_form': balance_form,
     }
+
     return render(request, 'trading/dashbaord.html', context)
-
-

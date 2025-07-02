@@ -1,5 +1,14 @@
-from django.db import models
 from django.contrib.auth.models import User
+from django.db import models
+
+
+class Tag(models.Model):
+    name = models.CharField(max_length=50)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+
+    def __str__(self):
+        return self.name
+
 
 class Trade(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -11,4 +20,15 @@ class Trade(models.Model):
     lot_size = models.DecimalField(max_digits=10, decimal_places=2)
     profit_loss = models.DecimalField(max_digits=10, decimal_places=2)
     notes = models.TextField(blank=True)
-# Create your models here.
+    tags = models.ManyToManyField(Tag, blank=True)
+
+    def __str__(self):
+        return f"{self.user.username} - {self.instrument} - {self.date} - {self.direction}"
+
+
+class UserProfile(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    starting_balance = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    def __str__(self):
+        return f"{self.user.username}'s Profile"

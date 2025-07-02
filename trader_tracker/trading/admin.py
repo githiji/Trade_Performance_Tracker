@@ -1,3 +1,8 @@
 from django.contrib import admin
 
-# Register your models here.
+from trading.models import Tag, Trade, UserProfile
+
+
+admin.site.register(UserProfile)
+admin.site.register(Trade)
+admin.site.register(Tag)
