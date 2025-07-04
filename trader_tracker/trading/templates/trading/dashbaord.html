@@ -43,7 +43,25 @@
   <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-xl col-span-2 md:col-span-1">Filter</button>
 </form>
 
-<h2 class="text-2xl font-semibold mb-4">Performance Dashboard</h2>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+  <div class="bg-white p-4 rounded-xl shadow">
+    <p class="text-sm text-gray-500">Strategy Win Ratio (Last 10 Followed Trades)</p>
+    <p class="text-2xl font-bold text-blue-600">{{ strategy_ratio }}%</p>
+  </div>
+  <div class="bg-white p-4 rounded-xl shadow">
+    <p class="text-sm text-gray-500">Strategy Consistency (Followed vs Total)</p>
+    <p class="text-2xl font-bold text-purple-600">{{ consistency_score }}%</p>
+  </div>
+</div>
+
+<div class="bg-white p-6 rounded-xl shadow mt-6">
+  <h3 class="text-lg font-semibold mb-4">Strategy Discipline Gauge</h3>
+  <div class="w-full flex justify-center">
+    <canvas id="strategyGauge" width="200" height="100" style="max-width: 300px;"></canvas>
+  </div>
+</div>
+
+<h2 class="text-2xl font-semibold mt-10 mb-4">Performance Dashboard</h2>
 
 <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
   <div class="bg-white p-4 rounded-xl shadow">
@@ -86,6 +104,41 @@ const chart = new Chart(ctx, {
       tension: 0.3
     }]
   },
+});
+
+const ctxGauge = document.getElementById('strategyGauge').getContext('2d');
+const strategyRatio = {{ strategy_ratio|default:0 }};
+const remainingRatio = {{ remaining_ratio|default:100 }};
+
+let gaugeColor;
+if (strategyRatio >= 70) {
+  gaugeColor = '#4ade80';
+} else if (strategyRatio >= 40) {
+  gaugeColor = '#facc15';
+} else {
+  gaugeColor = '#f87171';
+}
+
+new Chart(ctxGauge, {
+  type: 'doughnut',
+  data: {
+    labels: ['Win %', 'Remaining'],
+    datasets: [{
+      data: [strategyRatio, remainingRatio],
+      backgroundColor: [gaugeColor, '#e5e7eb'],
+      borderWidth: 0,
+      cutout: '75%'
+    }]
+  },
+  options: {
+    responsive: true,
+    rotation: -90,
+    circumference: 180,
+    plugins: {
+      legend: { display: false },
+      tooltip: { enabled: false },
+    }
+  }
 });
 </script>
 {% endblock %}

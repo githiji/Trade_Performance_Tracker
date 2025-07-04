@@ -18,7 +18,7 @@ class TradeForm(forms.ModelForm):
 
     class Meta:
         model = Trade
-        fields = ['file', 'notes', 'tags']
+        fields = ['file', 'notes', 'tags', 'followed_strategy', 'strategy_outcome']
 
 
 class StartingBalanceForm(forms.ModelForm):

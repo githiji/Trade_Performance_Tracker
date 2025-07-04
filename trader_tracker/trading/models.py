@@ -21,6 +21,13 @@ class Trade(models.Model):
     profit_loss = models.DecimalField(max_digits=10, decimal_places=2)
     notes = models.TextField(blank=True)
     tags = models.ManyToManyField(Tag, blank=True)
+    followed_strategy = models.BooleanField(default=False)
+    strategy_outcome = models.CharField(
+        max_length=1,
+        choices=[('W', 'Win'), ('L', 'Loss')],
+        blank=True,
+        null=True,
+    )
 
     def __str__(self):
         return f"{self.user.username} - {self.instrument} - {self.date} - {self.direction}"

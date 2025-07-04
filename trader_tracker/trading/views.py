@@ -18,10 +18,7 @@ def _trade_model_has_field(field_name):
 @login_required(login_url='/login')
 def collect_trades(request):
     if request.method == "POST":
-        try:
-            form = TradeForm(request.POST, request.FILES, user=request.user)
-        except TypeError:
-            form = TradeForm(request.POST, request.FILES)
+        form = TradeForm(request.POST, request.FILES, user=request.user)
 
         if form.is_valid():
             tags = form.cleaned_data.get('tags', [])
@@ -62,6 +59,8 @@ def collect_trades(request):
                     "lot_size": trade_data["lot_size"],
                     "notes": notes,
                     "profit_loss": trade_data.get("profit") or trade_data.get("profit_loss", 0.0),
+                    "followed_strategy": form.cleaned_data.get("followed_strategy", False),
+                    "strategy_outcome": form.cleaned_data.get("strategy_outcome") or None,
                 }
 
                 if has_unique_id and unique_id:
@@ -74,11 +73,7 @@ def collect_trades(request):
 
         return render(request, 'trading/add.html', {"form": form})
 
-    try:
-        form = TradeForm(user=request.user)
-    except TypeError:
-        form = TradeForm()
-
+    form = TradeForm(user=request.user)
     return render(request, 'trading/add.html', {"form": form})
 
 
@@ -139,6 +134,19 @@ def dashboard(request):
     dates = [trade.date.strftime('%Y-%m-%d') for trade in equity_trades]
     profits = [float(trade.profit_loss or 0) for trade in equity_trades]
 
+    followed_qs = trades.filter(
+        followed_strategy=True,
+        strategy_outcome__in=['W', 'L'],
+    ).order_by('-date')[:10]
+    followed_wins = sum(1 for trade in followed_qs if trade.strategy_outcome == 'W')
+    followed_losses = sum(1 for trade in followed_qs if trade.strategy_outcome == 'L')
+    strategy_total = followed_wins + followed_losses
+    strategy_ratio = round((followed_wins / strategy_total) * 100, 2) if strategy_total else 0
+
+    followed_count = trades.filter(followed_strategy=True).count()
+    consistency_score = round((followed_count / total_trades) * 100, 2) if total_trades else 0
+    remaining_ratio = 100 - strategy_ratio
+
     context = {
         'trades': display_trades,
         'equity': equity,
@@ -151,6 +159,9 @@ def dashboard(request):
         'tags': Tag.objects.filter(user=request.user),
         'selected_tag': int(tag_id) if tag_id else None,
         'balance_form': balance_form,
+        'strategy_ratio': strategy_ratio,
+        'remaining_ratio': remaining_ratio,
+        'consistency_score': consistency_score,
     }
 
     return render(request, 'trading/dashbaord.html', context)
