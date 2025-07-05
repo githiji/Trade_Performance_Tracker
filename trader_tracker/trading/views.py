@@ -2,17 +2,23 @@ import json
 
 from django.contrib.auth.decorators import login_required
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db.models import Avg, Sum
+from django.db.models import Avg, Count, Q, Sum
 from django.shortcuts import redirect, render
 from django.utils.dateparse import parse_date
 
-from .forms import StartingBalanceForm, TradeForm
-from .models import Tag, Trade, UserProfile
-from .my_funcs import mt5_auto_collect, readfile
+from .forms import JournalEntryForm, StartingBalanceForm, TradeForm
+from .models import JournalEntry, Tag, Trade, UserProfile
+from .my_funcs import generate_ai_feedback, mt5_auto_collect, readfile
 
 
 def _trade_model_has_field(field_name):
     return any(field.name == field_name for field in Trade._meta.fields)
+
+
+def _user_journal_form(user, *args, **kwargs):
+    form = JournalEntryForm(*args, **kwargs)
+    form.fields['trade'].queryset = Trade.objects.filter(user=user)
+    return form
 
 
 @login_required(login_url='/login')
@@ -165,3 +171,42 @@ def dashboard(request):
     }
 
     return render(request, 'trading/dashbaord.html', context)
+
+
+@login_required(login_url='/login')
+def strategy_stats(request):
+    user_trades = Trade.objects.filter(user=request.user)
+    strategies = user_trades.values('strategy').annotate(
+        wins=Count('id', filter=Q(profit_loss__gt=0)),
+        losses=Count('id', filter=Q(profit_loss__lt=0)),
+        total_pnl=Sum('profit_loss'),
+        total_trades=Count('id'),
+    )
+
+    return render(request, 'trading/strategy_stats.html', {
+        'strategies': strategies,
+    })
+
+
+@login_required(login_url='/login')
+def journal(request):
+    if request.method == 'POST':
+        form = _user_journal_form(request.user, request.POST, request.FILES)
+        if form.is_valid():
+            entry = form.save(commit=False)
+            entry.user = request.user
+            entry.auto_feedback = generate_ai_feedback(
+                entry.entry,
+                entry.emotion,
+                entry.session,
+            )
+            entry.save()
+            return redirect('journal')
+    else:
+        form = _user_journal_form(request.user)
+
+    entries = JournalEntry.objects.filter(user=request.user).order_by('-date')
+    return render(request, 'trading/journal.html', {
+        'form': form,
+        'entries': entries,
+    })

@@ -92,7 +92,7 @@ const labels = JSON.parse(document.getElementById('labels-data').textContent);
 const equity = JSON.parse(document.getElementById('equity-data').textContent);
 
 const ctx = document.getElementById('equityChart').getContext('2d');
-const chart = new Chart(ctx, {
+new Chart(ctx, {
   type: 'line',
   data: {
     labels: labels,
@@ -103,20 +103,17 @@ const chart = new Chart(ctx, {
       borderColor: 'rgb(75, 192, 192)',
       tension: 0.3
     }]
-  },
+  }
 });
 
 const ctxGauge = document.getElementById('strategyGauge').getContext('2d');
 const strategyRatio = {{ strategy_ratio|default:0 }};
 const remainingRatio = {{ remaining_ratio|default:100 }};
-
-let gaugeColor;
+let gaugeColor = '#f87171';
 if (strategyRatio >= 70) {
   gaugeColor = '#4ade80';
 } else if (strategyRatio >= 40) {
   gaugeColor = '#facc15';
-} else {
-  gaugeColor = '#f87171';
 }
 
 new Chart(ctxGauge, {
@@ -136,7 +133,7 @@ new Chart(ctxGauge, {
     circumference: 180,
     plugins: {
       legend: { display: false },
-      tooltip: { enabled: false },
+      tooltip: { enabled: false }
     }
   }
 });

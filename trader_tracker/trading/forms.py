@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import Tag, Trade, UserProfile
+from .models import JournalEntry, Tag, Trade, UserProfile
 
 
 class TradeForm(forms.ModelForm):
@@ -32,4 +32,14 @@ class StartingBalanceForm(forms.ModelForm):
                 'class': 'border rounded px-2 py-1 w-full',
                 'placeholder': 'Starting balance',
             })
+        }
+
+
+class JournalEntryForm(forms.ModelForm):
+    class Meta:
+        model = JournalEntry
+        fields = ['trade', 'entry', 'emotion', 'session', 'chart_image']
+        widgets = {
+            'entry': forms.Textarea(attrs={'rows': 4}),
+            'emotion': forms.TextInput(attrs={'placeholder': 'e.g., confident, anxious'}),
         }
