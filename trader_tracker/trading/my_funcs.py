@@ -1,6 +1,12 @@
 from bs4 import BeautifulSoup
 from datetime import datetime, timedelta
+import os
 import re
+
+try:
+    from openai import OpenAI
+except ImportError:
+    OpenAI = None
 
 
 HTML_DATETIME_FORMATS = (
@@ -18,6 +24,13 @@ HTML_ENCODINGS = (
 
 to_date = datetime.now()
 from_date = to_date - timedelta(days=30)
+
+
+def _ai_client():
+    api_key = os.getenv("API_TOKEN") or os.getenv("OPENAI_API_KEY")
+    if not OpenAI or not api_key:
+        return None
+    return OpenAI(api_key=api_key, base_url="https://models.github.ai/inference")
 
 
 def _row_texts(row):
@@ -335,21 +348,62 @@ def mt5_auto_collect():
     return collected
 
 
-def generate_ai_feedback(entry_text, emotion, session):
-    feedback = []
+def completion_func(prompt):
+    client = _ai_client()
+    if not client:
+        return "AI feedback unavailable: no API key configured."
 
+    try:
+        response = client.chat.completions.create(
+            model="openai/gpt-4o-mini",
+            max_tokens=4096,
+            temperature=1,
+            messages=[
+                {"role": "system", "content": "You analyze trading psychology and journal entries."},
+                {"role": "user", "content": prompt},
+            ],
+        )
+        return response.choices[0].message.content
+    except Exception as e:
+        return f"AI Error: {str(e)}"
+
+
+def generate_ai_feedback(entry_text, emotion=None, session=None):
     if emotion:
-        if emotion.lower() in ['anxious', 'fearful', 'uncertain']:
-            feedback.append("You reported feeling anxious. Consider pausing when emotions run high.")
-        if emotion.lower() in ['confident', 'focused']:
-            feedback.append("You felt confident. Stick to your plan and do not overtrade.")
-    
+        prompt = f"""
+        Analyze the following trading journal entry.
+        Focus on the emotional state: {emotion}.
+        Entry: {entry_text}
+        """
+        return completion_func(prompt)
+
     if session:
-        feedback.append(f"Entry was during the {session.upper()} session.")
+        prompt = f"""
+        Analyze this trading journal entry in the context of the {session} session.
+        Entry: {entry_text}
+        """
+        return completion_func(prompt)
 
-    if "revenge" in entry_text.lower():
-        feedback.append("Possible revenge trading behavior detected.")
-    if "missed" in entry_text.lower():
-        feedback.append("You might be hesitating. Try to build trust in your system.")
+    lowered = entry_text.lower()
 
-    return "\n".join(feedback) if feedback else "No clear pattern detected yet."
+    if "revenge" in lowered:
+        prompt = f"""
+        The user might be engaging in revenge trading.
+        Analyze and give advice.
+        Entry: {entry_text}
+        """
+        return completion_func(prompt)
+
+    if "missed" in lowered:
+        prompt = f"""
+        The user is expressing frustration about missed trades.
+        Provide constructive feedback.
+        Entry: {entry_text}
+        """
+        return completion_func(prompt)
+
+    prompt = f"""
+    Analyze the following trading journal entry and provide general psychological feedback.
+    Entry: {entry_text}
+    """
+    return completion_func(prompt)

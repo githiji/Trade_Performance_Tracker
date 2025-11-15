@@ -1,32 +1,75 @@
-<!-- templates/trading/strategy_stats.html -->
 {% extends "trading/base.html" %}
-{% block title %}Strategy Stats{% endblock %}
+{% block title %}Strategy Performance{% endblock %}
 
 {% block content %}
-<h2 class="text-2xl font-bold mb-4">Strategy Performance</h2>
+<div class="max-w-5xl mx-auto p-6 bg-white shadow-md rounded-2xl">
+  <h2 class="text-3xl font-bold mb-6 text-gray-800">Strategy Performance</h2>
 
-<table class="w-full text-left border-collapse">
-  <thead>
-    <tr class="bg-gray-100 text-sm">
-      <th class="p-2">Strategy</th>
-      <th class="p-2">Wins</th>
-      <th class="p-2">Losses</th>
-      <th class="p-2">Total Trades</th>
-      <th class="p-2">Total P&L</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for strategy in strategies %}
-      <tr class="border-b">
-        <td class="p-2 font-medium">{{ strategy.strategy|default:"No Strategy" }}</td>
-        <td class="p-2 text-green-600">{{ strategy.wins }}</td>
-        <td class="p-2 text-red-600">{{ strategy.losses }}</td>
-        <td class="p-2">{{ strategy.total_trades }}</td>
-        <td class="p-2 {% if strategy.total_pnl >= 0 %}text-green-600{% else %}text-red-600{% endif %}">
-          ${{ strategy.total_pnl|floatformat:2 }}
-        </td>
-      </tr>
-    {% endfor %}
-  </tbody>
-</table>
+  <div class="overflow-x-auto">
+    <table class="min-w-full border text-sm text-gray-700">
+      <thead class="bg-gray-100 uppercase tracking-wider text-xs text-gray-600">
+        <tr>
+          <th class="p-3 text-left">Strategy</th>
+          <th class="p-3 text-left text-green-600">Wins</th>
+          <th class="p-3 text-left text-red-600">Losses</th>
+          <th class="p-3 text-left">Total Trades</th>
+          <th class="p-3 text-left">Total P&L</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for strategy in strategies %}
+          <tr class="border-b hover:bg-gray-50 transition">
+            <td class="p-3 font-medium">{{ strategy.trade__strategy|default:"No Strategy" }}</td>
+            <td class="p-3 text-green-600">{{ strategy.wins }}</td>
+            <td class="p-3 text-red-600">{{ strategy.losses }}</td>
+            <td class="p-3">{{ strategy.total_trades }}</td>
+            <td class="p-3 {% if strategy.total_pnl >= 0 %}text-green-600{% else %}text-red-600{% endif %}">
+              ${{ strategy.total_pnl|default:0|floatformat:2 }}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="5" class="p-4 text-center text-gray-400">No strategy data available.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="mt-10">
+    <h3 class="text-xl font-semibold text-gray-700 mb-4">Win vs Loss Chart</h3>
+    <div class="bg-gray-50 p-4 rounded-xl">
+      <canvas id="strategyChart" height="180"></canvas>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  const ctx = document.getElementById('strategyChart').getContext('2d');
+  const data = JSON.parse('{{ chart_data|safe }}');
+
+  new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: data.labels,
+      datasets: [{
+        label: 'Strategy Performance',
+        data: data.data,
+        backgroundColor: ['#22c55e', '#ef4444'],
+        borderWidth: 1
+      }]
+    },
+    options: {
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            font: { size: 14 }
+          }
+        }
+      }
+    }
+  });
+</script>
 {% endblock %}

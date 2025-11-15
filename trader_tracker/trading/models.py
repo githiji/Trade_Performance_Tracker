@@ -42,6 +42,13 @@ class UserProfile(models.Model):
         return f"{self.user.username}'s Profile"
 
 
+STRATEGY_OUTCOME_CHOICES = [
+    ('win', 'Win'),
+    ('loss', 'Loss'),
+    ('neutral', 'Neutral'),
+]
+
+
 class JournalEntry(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     trade = models.ForeignKey(Trade, on_delete=models.CASCADE, null=True, blank=True)
@@ -51,6 +58,13 @@ class JournalEntry(models.Model):
     session = models.CharField(max_length=50, blank=True, null=True)
     chart_image = models.ImageField(upload_to='journal_images/', blank=True, null=True)
     auto_feedback = models.TextField(blank=True, null=True)
+    followed_strategy = models.BooleanField(default=False)
+    strategy_outcome = models.CharField(
+        max_length=10,
+        choices=STRATEGY_OUTCOME_CHOICES,
+        blank=True,
+        null=True,
+    )
 
     def __str__(self):
-        return f"{self.user.username} - {self.date}"
+        return f"{self.user.username} - {self.trade} - {self.date}"

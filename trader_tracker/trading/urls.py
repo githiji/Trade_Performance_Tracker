@@ -9,5 +9,5 @@ urlpatterns = [
     path('', views.dashboard, name='dashboard'),
     path('add/', views.collect_trades, name='add'),
     path('journal/', views.journal, name='journal'),
-    path('strategy/', views.strategy_stats, name='strategy'),
+    path('strategy/', views.strategy_performance, name='strategy'),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

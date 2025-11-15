@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import JournalEntry, Tag, Trade, UserProfile
+from .models import JournalEntry, STRATEGY_OUTCOME_CHOICES, Tag, Trade, UserProfile
 
 
 class TradeForm(forms.ModelForm):
@@ -36,10 +36,35 @@ class StartingBalanceForm(forms.ModelForm):
 
 
 class JournalEntryForm(forms.ModelForm):
+    followed_strategy = forms.BooleanField(
+        required=False,
+        label="Followed Strategy",
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+
+    strategy_outcome = forms.ChoiceField(
+        choices=STRATEGY_OUTCOME_CHOICES,
+        required=False,
+        label="Strategy Outcome",
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+
     class Meta:
         model = JournalEntry
-        fields = ['trade', 'entry', 'emotion', 'session', 'chart_image']
+        fields = [
+            'trade', 'entry', 'emotion', 'session', 'chart_image',
+            'followed_strategy', 'strategy_outcome',
+        ]
         widgets = {
-            'entry': forms.Textarea(attrs={'rows': 4}),
-            'emotion': forms.TextInput(attrs={'placeholder': 'e.g., confident, anxious'}),
+            'entry': forms.Textarea(attrs={'rows': 4, 'class': 'form-control'}),
+            'emotion': forms.TextInput(attrs={
+                'placeholder': 'e.g., confident, anxious',
+                'class': 'form-control',
+            }),
+            'session': forms.TextInput(attrs={
+                'placeholder': 'e.g., NY, London',
+                'class': 'form-control',
+            }),
+            'trade': forms.Select(attrs={'class': 'form-select'}),
+            'chart_image': forms.ClearableFileInput(attrs={'class': 'form-control'}),
         }

@@ -1,38 +1,98 @@
 {% extends "trading/base.html" %}
+
 {% block content %}
-<h2 class="text-xl font-bold mb-4">Trading Journal</h2>
+<h2 class="text-2xl font-bold mb-6">📓 Trading Journal</h2>
 
-<form method="post" enctype="multipart/form-data" class="bg-white p-4 rounded-xl shadow mb-6">
+<form method="post" enctype="multipart/form-data" class="bg-white p-6 rounded shadow space-y-4">
+    {% csrf_token %}
 
-  {% csrf_token %}
-  {{ form.as_p }}
-  <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded">Save Entry</button>
+    <div>
+        <label for="id_trade" class="block font-medium mb-1">Trade:</label>
+        {{ form.trade }}
+    </div>
+
+    <div>
+        <label for="id_entry" class="block font-medium mb-1">Journal Entry:</label>
+        {{ form.entry }}
+    </div>
+
+    <div>
+        <label for="id_emotion" class="block font-medium mb-1">Emotion:</label>
+        {{ form.emotion }}
+    </div>
+
+    <div>
+        <label for="id_session" class="block font-medium mb-1">Session:</label>
+        {{ form.session }}
+    </div>
+
+    <div>
+        <label for="id_chart_image" class="block font-medium mb-1">Chart Screenshot (optional):</label>
+        {{ form.chart_image }}
+    </div>
+
+    <div>
+        <label for="id_followed_strategy" class="block font-medium mb-1">Did you follow your strategy?</label>
+        {{ form.followed_strategy }}
+    </div>
+
+    <div>
+        <label for="id_strategy_outcome" class="block font-medium mb-1">Outcome:</label>
+        {{ form.strategy_outcome }}
+    </div>
+
+    <button type="submit" class="mt-4 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
+        Save Entry
+    </button>
 </form>
 
-<hr class="mb-4">
+<hr class="my-8">
 
-<h3 class="text-lg font-semibold">Your Entries</h3>
-<ul>
+<h3 class="text-xl font-semibold mb-4">📘 Your Journal Entries</h3>
+
+<ul class="space-y-6">
   {% for entry in entries %}
-    <li class="mb-4 border-b pb-2">
-      <strong>{{ entry.date }}</strong> 
-      {% if entry.trade %}(Trade: {{ entry.trade.instrument }}){% endif %}
-      <p>{{ entry.entry }}</p>
-      {% if entry.emotion %}<p><em>Emotion:</em> {{ entry.emotion }}</p>{% endif %}
+    <li class="border-b pb-4">
+      <div class="text-gray-600 text-sm">{{ entry.date }}</div>
+
+      {% if entry.trade %}
+        <div class="text-md font-medium">Trade: {{ entry.trade.instrument }}</div>
+      {% endif %}
+
+      <p class="mt-2">{{ entry.entry }}</p>
+
+      {% if entry.emotion %}
+        <p class="text-sm italic mt-1 text-gray-700">Emotion: {{ entry.emotion }}</p>
+      {% endif %}
+
+      {% if entry.session %}
+        <p class="text-sm italic mt-1 text-gray-700">Session: {{ entry.session }}</p>
+      {% endif %}
+
       {% if entry.chart_image %}
-    <img src="{{ entry.chart_image.url }}" alt="Chart Screenshot" class="mt-2 rounded border max-w-full" />
-     {% endif %}
-     {% if entry.auto_feedback %}
-        <div class="bg-gray-100 mt-3 p-3 rounded text-sm">
-            <strong>🧠 AI Feedback:</strong>
-            <p>{{ entry.auto_feedback|linebreaks }}</p>
+        <img src="{{ entry.chart_image.url }}" alt="Chart Screenshot" class="mt-2 rounded border max-w-full" />
+      {% endif %}
+
+      {% if entry.followed_strategy %}
+        <p class="mt-2"><strong>Strategy Followed:</strong> ✅</p>
+      {% else %}
+        <p class="mt-2"><strong>Strategy Followed:</strong> ❌</p>
+      {% endif %}
+
+      {% if entry.strategy_outcome %}
+        <p><strong>Outcome:</strong> {{ entry.strategy_outcome }}</p>
+      {% endif %}
+
+      {% if entry.auto_feedback %}
+        <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 mt-4 rounded">
+          <p class="font-semibold text-yellow-800">🧠 AI Feedback:</p>
+          <p class="text-sm text-gray-800 whitespace-pre-line">{{ entry.auto_feedback }}</p>
         </div>
-    {% endif %}
-
-
+      {% endif %}
     </li>
   {% empty %}
     <li>No journal entries yet.</li>
   {% endfor %}
 </ul>
+
 {% endblock %}

@@ -1,5 +1,6 @@
 import json
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models import Avg, Count, Q, Sum
@@ -174,21 +175,6 @@ def dashboard(request):
 
 
 @login_required(login_url='/login')
-def strategy_stats(request):
-    user_trades = Trade.objects.filter(user=request.user)
-    strategies = user_trades.values('strategy').annotate(
-        wins=Count('id', filter=Q(profit_loss__gt=0)),
-        losses=Count('id', filter=Q(profit_loss__lt=0)),
-        total_pnl=Sum('profit_loss'),
-        total_trades=Count('id'),
-    )
-
-    return render(request, 'trading/strategy_stats.html', {
-        'strategies': strategies,
-    })
-
-
-@login_required(login_url='/login')
 def journal(request):
     if request.method == 'POST':
         form = _user_journal_form(request.user, request.POST, request.FILES)
@@ -201,7 +187,10 @@ def journal(request):
                 entry.session,
             )
             entry.save()
+            messages.success(request, "Journal entry added successfully.")
             return redirect('journal')
+
+        messages.error(request, "There was an error with your entry. Please check the form.")
     else:
         form = _user_journal_form(request.user)
 
@@ -209,4 +198,28 @@ def journal(request):
     return render(request, 'trading/journal.html', {
         'form': form,
         'entries': entries,
+    })
+
+
+@login_required(login_url='/login')
+def strategy_performance(request):
+    entries = JournalEntry.objects.filter(user=request.user, followed_strategy=True)
+    strategies = Trade.objects.filter(user=request.user).values('strategy').annotate(
+        wins=Count('id', filter=Q(strategy_outcome='W')),
+        losses=Count('id', filter=Q(strategy_outcome='L')),
+        total_trades=Count('id'),
+        total_pnl=Sum('profit_loss'),
+    ).order_by('-total_trades')
+
+    chart_data = {
+        'labels': ['Wins', 'Losses'],
+        'data': [
+            entries.filter(strategy_outcome='win').count(),
+            entries.filter(strategy_outcome='loss').count(),
+        ],
+    }
+
+    return render(request, 'trading/strategy_stats.html', {
+        'strategies': strategies,
+        'chart_data': json.dumps(chart_data),
     })
