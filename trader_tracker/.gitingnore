@@ -1,3 +1,27 @@
-/venv
-.db.sqlite3
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
 
+# Env
+.env
+venv/
+ENV/
+env/
+
+# Django Stuff
+db.sqlite3
+media/
+staticfiles/
+*.log
+
+# OS files
+.DS_Store
+
+# VS Code
+.vscode/
+
+# Compiled
+*.sqlite3

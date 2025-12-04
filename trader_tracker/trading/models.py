@@ -10,8 +10,20 @@ class Tag(models.Model):
         return self.name
 
 
+class Strategy(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_active = models.BooleanField(default=True)
+    wins = models.IntegerField(default=0)
+    losses = models.IntegerField(default=0)
+    total_trades = models.IntegerField(default=0)
+    total_pnl = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+
 class Trade(models.Model):
-    strategy = models.CharField(max_length=100, blank=True, null=True)
+    strategy = models.ForeignKey(Strategy, on_delete=models.CASCADE, null=True, blank=True)
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     date = models.DateField()
     instrument = models.CharField(max_length=100)

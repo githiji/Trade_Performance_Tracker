@@ -3,45 +3,49 @@
 {% block content %}
 <h2 class="text-2xl font-bold mb-6">📓 Trading Journal</h2>
 
-<form method="post" enctype="multipart/form-data" class="bg-white p-6 rounded shadow space-y-4">
+<form method="post" enctype="multipart/form-data"
+      class="bg-white dark:bg-gray-800 
+             text-gray-800 dark:text-gray-100
+             p-6 rounded shadow space-y-4">
     {% csrf_token %}
 
     <div>
-        <label for="id_trade" class="block font-medium mb-1">Trade:</label>
+        <label class="block font-medium mb-1">Trade:</label>
         {{ form.trade }}
     </div>
 
     <div>
-        <label for="id_entry" class="block font-medium mb-1">Journal Entry:</label>
+        <label class="block font-medium mb-1">Journal Entry:</label>
         {{ form.entry }}
     </div>
 
     <div>
-        <label for="id_emotion" class="block font-medium mb-1">Emotion:</label>
+        <label class="block font-medium mb-1">Emotion:</label>
         {{ form.emotion }}
     </div>
 
     <div>
-        <label for="id_session" class="block font-medium mb-1">Session:</label>
+        <label class="block font-medium mb-1">Session:</label>
         {{ form.session }}
     </div>
 
     <div>
-        <label for="id_chart_image" class="block font-medium mb-1">Chart Screenshot (optional):</label>
+        <label class="block font-medium mb-1">Chart Screenshot (optional):</label>
         {{ form.chart_image }}
     </div>
 
     <div>
-        <label for="id_followed_strategy" class="block font-medium mb-1">Did you follow your strategy?</label>
+        <label class="block font-medium mb-1">Did you follow your strategy?</label>
         {{ form.followed_strategy }}
     </div>
 
     <div>
-        <label for="id_strategy_outcome" class="block font-medium mb-1">Outcome:</label>
+        <label class="block font-medium mb-1">Outcome:</label>
         {{ form.strategy_outcome }}
     </div>
 
-    <button type="submit" class="mt-4 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
+    <button type="submit"
+            class="mt-4 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
         Save Entry
     </button>
 </form>
@@ -52,25 +56,34 @@
 
 <ul class="space-y-6">
   {% for entry in entries %}
-    <li class="border-b pb-4">
-      <div class="text-gray-600 text-sm">{{ entry.date }}</div>
+    <li class="border-b pb-4 
+               bg-white dark:bg-gray-800 
+               text-gray-800 dark:text-gray-100 
+               p-4 rounded">
+
+      <div class="text-gray-600 dark:text-gray-300 text-sm">{{ entry.date }}</div>
 
       {% if entry.trade %}
-        <div class="text-md font-medium">Trade: {{ entry.trade.instrument }}</div>
+        <div class="text-md font-medium">{{ entry.trade.instrument }}</div>
       {% endif %}
 
       <p class="mt-2">{{ entry.entry }}</p>
 
       {% if entry.emotion %}
-        <p class="text-sm italic mt-1 text-gray-700">Emotion: {{ entry.emotion }}</p>
+        <p class="text-sm italic mt-1 text-gray-700 dark:text-gray-300">
+          Emotion: {{ entry.emotion }}
+        </p>
       {% endif %}
 
       {% if entry.session %}
-        <p class="text-sm italic mt-1 text-gray-700">Session: {{ entry.session }}</p>
+        <p class="text-sm italic mt-1 text-gray-700 dark:text-gray-300">
+          Session: {{ entry.session }}
+        </p>
       {% endif %}
 
       {% if entry.chart_image %}
-        <img src="{{ entry.chart_image.url }}" alt="Chart Screenshot" class="mt-2 rounded border max-w-full" />
+        <img src="{{ entry.chart_image.url }}"
+             class="mt-2 rounded border max-w-full" />
       {% endif %}
 
       {% if entry.followed_strategy %}
@@ -84,14 +97,16 @@
       {% endif %}
 
       {% if entry.auto_feedback %}
-        <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 mt-4 rounded">
-          <p class="font-semibold text-yellow-800">🧠 AI Feedback:</p>
-          <p class="text-sm text-gray-800 whitespace-pre-line">{{ entry.auto_feedback }}</p>
+        <div class="bg-yellow-50 dark:bg-yellow-900 
+                    border-l-4 border-yellow-400 p-4 mt-4 rounded">
+          <p class="font-semibold text-yellow-800 dark:text-yellow-200">🧠 AI Feedback:</p>
+          <p class="text-sm text-gray-800 dark:text-gray-100 whitespace-pre-line">
+            {{ entry.auto_feedback }}
+          </p>
         </div>
       {% endif %}
+
     </li>
-  {% empty %}
-    <li>No journal entries yet.</li>
   {% endfor %}
 </ul>
 

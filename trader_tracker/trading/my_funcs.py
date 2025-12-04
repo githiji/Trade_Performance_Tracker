@@ -355,7 +355,7 @@ def completion_func(prompt):
 
     try:
         response = client.chat.completions.create(
-            model="openai/gpt-4o-mini",
+            model="deepseek/DeepSeek-V3-0324",
             max_tokens=4096,
             temperature=1,
             messages=[

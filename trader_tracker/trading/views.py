@@ -8,7 +8,7 @@ from django.shortcuts import redirect, render
 from django.utils.dateparse import parse_date
 
 from .forms import JournalEntryForm, StartingBalanceForm, TradeForm
-from .models import JournalEntry, Tag, Trade, UserProfile
+from .models import JournalEntry, Strategy, Tag, Trade, UserProfile
 from .my_funcs import generate_ai_feedback, mt5_auto_collect, readfile
 
 
@@ -203,23 +203,24 @@ def journal(request):
 
 @login_required(login_url='/login')
 def strategy_performance(request):
+    if request.method == "POST":
+        strategy_name = request.POST.get('strategy_name')
+        if strategy_name:
+            Strategy.objects.create(user=request.user, name=strategy_name)
+        return redirect('strategy')
+
     entries = JournalEntry.objects.filter(user=request.user, followed_strategy=True)
-    strategies = Trade.objects.filter(user=request.user).values('strategy').annotate(
-        wins=Count('id', filter=Q(strategy_outcome='W')),
-        losses=Count('id', filter=Q(strategy_outcome='L')),
-        total_trades=Count('id'),
-        total_pnl=Sum('profit_loss'),
-    ).order_by('-total_trades')
+    strategies = Strategy.objects.filter(user=request.user).order_by('-total_trades')
+    total_wins = sum((strategy.wins or 0) for strategy in strategies)
+    total_losses = sum((strategy.losses or 0) for strategy in strategies)
 
     chart_data = {
         'labels': ['Wins', 'Losses'],
-        'data': [
-            entries.filter(strategy_outcome='win').count(),
-            entries.filter(strategy_outcome='loss').count(),
-        ],
+        'data': [total_wins, total_losses],
     }
 
     return render(request, 'trading/strategy_stats.html', {
         'strategies': strategies,
         'chart_data': json.dumps(chart_data),
+        'entries': entries,
     })
