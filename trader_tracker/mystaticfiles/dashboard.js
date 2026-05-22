@@ -1,52 +1,116 @@
 document.addEventListener("DOMContentLoaded", () => {
-    const labels = JSON.parse(document.getElementById("labels-data").textContent);
-    const equity = JSON.parse(document.getElementById("equity-data").textContent);
+    if (typeof Chart === "undefined") {
+        return;
+    }
 
-    // ---------------- EQUITY CURVE ----------------
-    const ctx = document.getElementById("equityChart").getContext("2d");
-    new Chart(ctx, {
-        type: "line",
-        data: {
-            labels: labels,
-            datasets: [{
-                label: "Equity Curve",
-                data: equity,
-                fill: false,
-                borderColor: "rgb(75, 192, 192)",
-                tension: 0.3
-            }]
+    const clampPercent = (value) => {
+        const number = Number(value);
+
+        if (!Number.isFinite(number)) {
+            return 0;
         }
-    });
 
-    // ---------------- STRATEGY GAUGE ----------------
-    const strategyRatio = window.strategyRatio;  
-    let gaugeColor = "#ef4444"; 
+        return Math.min(Math.max(number, 0), 100);
+    };
 
-    if (strategyRatio >= 80) gaugeColor = "#22c55e";
-    else if (strategyRatio >= 50) gaugeColor = "#facc15";
+    const formatPercent = (value) => {
+        return new Intl.NumberFormat("en-US", {
+            maximumFractionDigits: 2
+        }).format(value);
+    };
 
-    const ctxGauge = document.getElementById("strategyGauge").getContext("2d");
+    const labelsData = document.getElementById("labels-data");
+    const equityData = document.getElementById("equity-data");
+    const equityChart = document.getElementById("equityChart");
 
-    new Chart(ctxGauge, {
+    if (labelsData && equityData && equityChart) {
+        const labels = JSON.parse(labelsData.textContent);
+        const equity = JSON.parse(equityData.textContent);
+
+        new Chart(equityChart.getContext("2d"), {
+            type: "line",
+            data: {
+                labels,
+                datasets: [{
+                    label: "Equity Curve",
+                    data: equity,
+                    fill: false,
+                    borderColor: "#2563eb",
+                    backgroundColor: "rgba(37, 99, 235, 0.12)",
+                    tension: 0.3
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    y: {
+                        ticks: {
+                            callback: (value) => `$${value}`
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    const gaugeCanvas = document.getElementById("strategyGauge");
+
+    if (!gaugeCanvas) {
+        return;
+    }
+
+    const disciplineScore = clampPercent(
+        gaugeCanvas.dataset.score || window.consistencyScore
+    );
+    const gaugeValue = document.getElementById("strategyGaugeValue");
+    const gaugeLabel = document.getElementById("strategyGaugeLabel");
+    let gaugeColor = "#ef4444";
+    let label = "Needs Work";
+
+    if (disciplineScore >= 80) {
+        gaugeColor = "#16a34a";
+        label = "Strong";
+    } else if (disciplineScore >= 50) {
+        gaugeColor = "#eab308";
+        label = "Building";
+    }
+
+    if (gaugeValue) {
+        gaugeValue.textContent = `${formatPercent(disciplineScore)}%`;
+        gaugeValue.style.color = gaugeColor;
+    }
+
+    if (gaugeLabel) {
+        gaugeLabel.textContent = label;
+    }
+
+    new Chart(gaugeCanvas.getContext("2d"), {
         type: "doughnut",
         data: {
-            labels: ["Win %", "Remaining"],
+            labels: ["Discipline", "Remaining"],
             datasets: [{
-                data: [strategyRatio, 100 - strategyRatio],
+                data: [disciplineScore, 100 - disciplineScore],
                 backgroundColor: [gaugeColor, "#e5e7eb"],
-                borderWidth: 0,
-                cutout: "80%"
+                borderWidth: 0
             }]
         },
         options: {
             responsive: true,
+            maintainAspectRatio: false,
             rotation: -90,
             circumference: 180,
+            cutout: "78%",
             plugins: {
                 legend: { display: false },
-                tooltip: { enabled: false }
+                tooltip: {
+                    callbacks: {
+                        label: (context) => `${context.label}: ${context.parsed}%`
+                    }
+                }
             }
         }
     });
 });
-// this is not loading in my page , it displays no charts at all.

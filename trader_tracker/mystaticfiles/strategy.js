@@ -1,25 +1,33 @@
-const ctx = document.getElementById('strategyChart').getContext('2d');
-  const data = JSON.parse('{{ chart_data|safe }}');
+document.addEventListener("DOMContentLoaded", function () {
+  const canvas = document.getElementById("strategyChart");
+  if (!canvas) return;
+
+  const rawData = document.getElementById("strategy-chart-data");
+  if (!rawData) {
+    console.error("Chart data not found");
+    return;
+  }
+
+  const chartData = JSON.parse(rawData.textContent);
+  const ctx = canvas.getContext("2d");
 
   new Chart(ctx, {
-    type: 'doughnut',
+    type: "doughnut",
     data: {
-      labels: data.labels,
+      labels: chartData.labels,
       datasets: [{
-        label: 'Strategy Performance',
-        data: data.data,
-        backgroundColor: ['#22c55e', '#ef4444'],
+        data: chartData.data,
+        backgroundColor: ["#22c55e", "#ef4444"],
         borderWidth: 1
       }]
     },
     options: {
+      responsive: true,
       plugins: {
         legend: {
-          position: 'bottom',
-          labels: {
-            font: { size: 14 }
-          }
+          position: "bottom"
         }
       }
     }
   });
+});

@@ -1,0 +1,114 @@
+{% extends "trading/base.html" %}
+
+{% block title %}Profile{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl">
+  <div class="mb-6">
+    <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">Profile</h1>
+    <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">
+      Manage your account details and trading balance.
+    </p>
+  </div>
+
+  {% if messages %}
+    <div class="mb-4 space-y-2">
+      {% for message in messages %}
+        <div class="rounded-lg px-4 py-3 text-sm {% if message.tags == 'error' %}bg-red-50 text-red-800{% else %}bg-blue-50 text-blue-800{% endif %}">
+          {{ message }}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  <form method="post" enctype="multipart/form-data"
+        class="rounded-lg bg-white p-6 shadow dark:bg-gray-800">
+    {% csrf_token %}
+
+    <div class="grid gap-5 md:grid-cols-2">
+      <div>
+        <label for="{{ account_form.username.id_for_label }}"
+               class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-200">
+          Username
+        </label>
+        {{ account_form.username }}
+        {% if account_form.username.errors %}
+          <p class="mt-1 text-sm text-red-600">{{ account_form.username.errors|striptags }}</p>
+        {% endif %}
+      </div>
+
+      <div>
+        <label for="{{ account_form.email.id_for_label }}"
+               class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-200">
+          Email
+        </label>
+        {{ account_form.email }}
+        {% if account_form.email.errors %}
+          <p class="mt-1 text-sm text-red-600">{{ account_form.email.errors|striptags }}</p>
+        {% endif %}
+      </div>
+
+      <div>
+        <label for="{{ account_form.first_name.id_for_label }}"
+               class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-200">
+          First name
+        </label>
+        {{ account_form.first_name }}
+        {% if account_form.first_name.errors %}
+          <p class="mt-1 text-sm text-red-600">{{ account_form.first_name.errors|striptags }}</p>
+        {% endif %}
+      </div>
+
+      <div>
+        <label for="{{ account_form.last_name.id_for_label }}"
+               class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-200">
+          Last name
+        </label>
+        {{ account_form.last_name }}
+        {% if account_form.last_name.errors %}
+          <p class="mt-1 text-sm text-red-600">{{ account_form.last_name.errors|striptags }}</p>
+        {% endif %}
+      </div>
+
+      <div class="md:col-span-2">
+        <label for="{{ profile_form.starting_balance.id_for_label }}"
+               class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-200">
+          Starting balance
+        </label>
+        {{ profile_form.starting_balance }}
+        {% if profile_form.starting_balance.errors %}
+          <p class="mt-1 text-sm text-red-600">{{ profile_form.starting_balance.errors|striptags }}</p>
+        {% endif %}
+      </div>
+
+      <div class="md:col-span-2">
+        <label for="{{ profile_form.avatar.id_for_label }}"
+               class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-200">
+          Profile avatar
+        </label>
+        <div class="flex flex-col gap-3">
+          {% if profile.avatar and profile.avatar.url %}
+            <img src="{{ profile.avatar.url }}" alt="{{ request.user.username }} avatar"
+                 class="h-28 w-28 rounded-full border border-gray-200 object-cover" />
+          {% endif %}
+          {{ profile_form.avatar }}
+        </div>
+        {% if profile_form.avatar.errors %}
+          <p class="mt-1 text-sm text-red-600">{{ profile_form.avatar.errors|striptags }}</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="mt-6 flex flex-wrap items-center gap-3">
+      <button type="submit"
+              class="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700">
+        Save Profile
+      </button>
+      <a href="{% url 'profile_password_change' %}"
+         class="rounded-lg border border-gray-300 px-4 py-2 font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-100 dark:hover:bg-gray-700">
+        Change Password
+      </a>
+    </div>
+  </form>
+</div>
+{% endblock %}

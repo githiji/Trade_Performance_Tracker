@@ -1,113 +1,155 @@
 {% extends "trading/base.html" %}
 
 {% block content %}
-<h2 class="text-2xl font-bold mb-6">📓 Trading Journal</h2>
-
-<form method="post" enctype="multipart/form-data"
-      class="bg-white dark:bg-gray-800 
-             text-gray-800 dark:text-gray-100
-             p-6 rounded shadow space-y-4">
-    {% csrf_token %}
-
-    <div>
-        <label class="block font-medium mb-1">Trade:</label>
-        {{ form.trade }}
+<div class="space-y-8">
+  <section class="rounded-3xl bg-white p-8 shadow-xl ring-1 ring-slate-200">
+    <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <div>
+        <p class="text-sm uppercase tracking-[0.24em] text-slate-500">Trading Journal</p>
+        <h1 class="mt-2 text-3xl font-semibold text-slate-900">Journal Entries</h1>
+      </div>
+      <div class="rounded-3xl bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700">
+        Keep your thoughts aligned with every trade.
+      </div>
     </div>
 
-    <div>
-        <label class="block font-medium mb-1">Journal Entry:</label>
-        {{ form.entry }}
-    </div>
+    {% if messages %}
+      <div class="mt-6 space-y-3">
+        {% for message in messages %}
+          <div class="rounded-2xl border border-blue-200 bg-blue-50 px-5 py-4 text-sm text-blue-900 shadow-sm">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
 
-    <div>
-        <label class="block font-medium mb-1">Emotion:</label>
-        {{ form.emotion }}
-    </div>
+    {% if editing_entry %}
+      <div class="mt-6 rounded-3xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+        Editing journal entry from {{ editing_entry.date }}.
+        <a href="{% url 'journal' %}" class="font-semibold text-amber-900 underline">Cancel</a>
+      </div>
+    {% endif %}
 
-    <div>
-        <label class="block font-medium mb-1">Session:</label>
-        {{ form.session }}
-    </div>
-
-    <div>
-        <label class="block font-medium mb-1">Chart Screenshot (optional):</label>
-        {{ form.chart_image }}
-    </div>
-
-    <div>
-        <label class="block font-medium mb-1">Did you follow your strategy?</label>
-        {{ form.followed_strategy }}
-    </div>
-
-    <div>
-        <label class="block font-medium mb-1">Outcome:</label>
-        {{ form.strategy_outcome }}
-    </div>
-
-    <button type="submit"
-            class="mt-4 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
-        Save Entry
-    </button>
-</form>
-
-<hr class="my-8">
-
-<h3 class="text-xl font-semibold mb-4">📘 Your Journal Entries</h3>
-
-<ul class="space-y-6">
-  {% for entry in entries %}
-    <li class="border-b pb-4 
-               bg-white dark:bg-gray-800 
-               text-gray-800 dark:text-gray-100 
-               p-4 rounded">
-
-      <div class="text-gray-600 dark:text-gray-300 text-sm">{{ entry.date }}</div>
-
-      {% if entry.trade %}
-        <div class="text-md font-medium">{{ entry.trade.instrument }}</div>
-      {% endif %}
-
-      <p class="mt-2">{{ entry.entry }}</p>
-
-      {% if entry.emotion %}
-        <p class="text-sm italic mt-1 text-gray-700 dark:text-gray-300">
-          Emotion: {{ entry.emotion }}
-        </p>
-      {% endif %}
-
-      {% if entry.session %}
-        <p class="text-sm italic mt-1 text-gray-700 dark:text-gray-300">
-          Session: {{ entry.session }}
-        </p>
-      {% endif %}
-
-      {% if entry.chart_image %}
-        <img src="{{ entry.chart_image.url }}"
-             class="mt-2 rounded border max-w-full" />
-      {% endif %}
-
-      {% if entry.followed_strategy %}
-        <p class="mt-2"><strong>Strategy Followed:</strong> ✅</p>
-      {% else %}
-        <p class="mt-2"><strong>Strategy Followed:</strong> ❌</p>
-      {% endif %}
-
-      {% if entry.strategy_outcome %}
-        <p><strong>Outcome:</strong> {{ entry.strategy_outcome }}</p>
-      {% endif %}
-
-      {% if entry.auto_feedback %}
-        <div class="bg-yellow-50 dark:bg-yellow-900 
-                    border-l-4 border-yellow-400 p-4 mt-4 rounded">
-          <p class="font-semibold text-yellow-800 dark:text-yellow-200">🧠 AI Feedback:</p>
-          <p class="text-sm text-gray-800 dark:text-gray-100 whitespace-pre-line">
-            {{ entry.auto_feedback }}
-          </p>
+    <form method="post" enctype="multipart/form-data" {% if editing_entry %}action="{% url 'edit_journal_entry' editing_entry.id %}"{% endif %}
+          class="mt-8 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+      {% csrf_token %}
+      <div class="space-y-6 rounded-3xl bg-slate-50 p-6">
+        <div>
+          <label class="mb-2 block text-sm font-semibold text-slate-700">Trade</label>
+          {{ form.trade }}
         </div>
-      {% endif %}
+        <div>
+          <label class="mb-2 block text-sm font-semibold text-slate-700">Journal Entry</label>
+          {{ form.entry }}
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label class="mb-2 block text-sm font-semibold text-slate-700">Emotion</label>
+            {{ form.emotion }}
+          </div>
+          <div>
+            <label class="mb-2 block text-sm font-semibold text-slate-700">Session</label>
+            {{ form.session }}
+          </div>
+        </div>
+      </div>
 
-    </li>
-  {% endfor %}
-</ul>
+      <div class="space-y-6 rounded-3xl bg-white p-6 shadow-inner ring-1 ring-slate-200">
+        <div>
+          <label class="mb-2 block text-sm font-semibold text-slate-700">Chart Screenshot (optional)</label>
+          {{ form.chart_image }}
+        </div>
+        <div>
+          <label class="mb-2 block text-sm font-semibold text-slate-700">Did you follow your strategy?</label>
+          {{ form.followed_strategy }}
+        </div>
+        <div>
+          <label class="mb-2 block text-sm font-semibold text-slate-700">Outcome</label>
+          {{ form.strategy_outcome }}
+        </div>
+        <button type="submit" class="mt-2 w-full rounded-3xl bg-sky-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-sky-700">
+          {% if editing_entry %}Update Entry{% else %}Save Entry{% endif %}
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section class="space-y-4">
+    <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+      <div>
+        <p class="text-sm uppercase tracking-[0.24em] text-slate-500">Entries</p>
+        <h2 class="mt-1 text-2xl font-semibold text-slate-900">All journal entries</h2>
+      </div>
+      <p class="text-sm text-slate-500">Review your notes and feedback at a glance.</p>
+    </div>
+
+    <div class="grid gap-4 xl:grid-cols-2">
+      {% for entry in entries %}
+        <article class="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div class="flex items-center justify-between gap-3 text-sm text-slate-500">
+            <span>{{ entry.date }}</span>
+            {% if entry.trade %}
+              <span class="font-semibold text-slate-700">{{ entry.trade.instrument }}</span>
+            {% else %}
+              <span class="font-semibold text-slate-700">No trade</span>
+            {% endif %}
+          </div>
+          <div class="mt-4 space-y-3">
+            <p class="text-sm leading-6 text-slate-700">{{ entry.entry }}</p>
+            <div class="grid gap-3 sm:grid-cols-2">
+              {% if entry.emotion %}
+                <div class="rounded-2xl bg-slate-50 p-3 text-sm text-slate-600">
+                  <p class="font-semibold text-slate-900">Emotion</p>
+                  <p>{{ entry.emotion }}</p>
+                </div>
+              {% endif %}
+              {% if entry.session %}
+                <div class="rounded-2xl bg-slate-50 p-3 text-sm text-slate-600">
+                  <p class="font-semibold text-slate-900">Session</p>
+                  <p>{{ entry.session }}</p>
+                </div>
+              {% endif %}
+            </div>
+            <div class="flex flex-wrap gap-3 text-sm">
+              <span class="rounded-full bg-slate-100 px-3 py-1 text-slate-600">Followed: {% if entry.followed_strategy %}Yes{% else %}No{% endif %}</span>
+              {% if entry.strategy_outcome %}
+                <span class="rounded-full bg-slate-100 px-3 py-1 text-slate-600">Outcome: {{ entry.strategy_outcome }}</span>
+              {% endif %}
+            </div>
+          </div>
+
+          {% if entry.chart_image %}
+            <img src="{{ entry.chart_image.url }}" alt="Chart screenshot"
+                 class="mt-5 w-full rounded-3xl border border-slate-200 object-cover" />
+          {% endif %}
+
+          {% if entry.auto_feedback %}
+            <div class="mt-6 rounded-3xl bg-amber-50 p-5 text-sm text-slate-800 ring-1 ring-amber-200">
+              <p class="font-semibold text-amber-900">AI Feedback</p>
+              <p class="mt-2 whitespace-pre-line text-slate-700">{{ entry.auto_feedback }}</p>
+            </div>
+          {% endif %}
+
+          <div class="mt-6 flex flex-wrap gap-3">
+            <a href="{% url 'edit_journal_entry' entry.id %}"
+               class="rounded-2xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-700">
+              Edit
+            </a>
+            <form method="post" action="{% url 'delete_journal_entry' entry.id %}" onsubmit="return confirm('Delete this journal entry?');">
+              {% csrf_token %}
+              <button type="submit" class="rounded-2xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700">
+                Delete
+              </button>
+            </form>
+          </div>
+        </article>
+      {% empty %}
+        <div class="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-slate-500">
+          No journal entries yet. Add one to capture your next trade review.
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
 
 {% endblock %}
