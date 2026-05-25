@@ -22,6 +22,8 @@ class TradeForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if user is not None:
             self.fields["tags"].queryset = Tag.objects.filter(user=user)
+        else:
+            self.fields["tags"].queryset = Tag.objects.none()
 
     class Meta:
         model = Trade

@@ -13,6 +13,7 @@ HTML_DATETIME_FORMATS = (
     "%Y.%m.%d %H:%M:%S",
     "%Y.%m.%d %H:%M:%S.%f",
 )
+HTML_DATETIME_FORMAT = HTML_DATETIME_FORMATS[0]
 
 HTML_ENCODINGS = (
     "utf-8-sig",

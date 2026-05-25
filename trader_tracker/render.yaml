@@ -1,0 +1,24 @@
+databases:
+  - name: trader-tracker-db
+    plan: free
+    databaseName: trader_tracker
+    user: trader_tracker
+
+services:
+  - type: web
+    plan: free
+    name: trader-tracker
+    runtime: python
+    buildCommand: bash build.sh
+    startCommand: gunicorn trader_tracker.wsgi:application --bind 0.0.0.0:$PORT
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: trader-tracker-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: WEB_CONCURRENCY
+        value: 4

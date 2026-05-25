@@ -6,7 +6,130 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
+from trading.my_funcs import readfile
 from trading.models import JournalEntry, Strategy, Trade
+
+
+class HtmlImportParserTests(TestCase):
+    def test_reads_mt4_html_trade_rows(self):
+        content = """
+        <table>
+            <tr>
+                <th>Ticket</th><th>Open Time</th><th>Type</th><th>Size</th>
+                <th>Item</th><th>Price</th><th>S / L</th><th>T / P</th>
+                <th>Close Time</th><th>Price</th><th>Commission</th><th>Taxes</th>
+                <th>Swap</th><th>Profit</th>
+            </tr>
+            <tr>
+                <td>12345</td><td>2026.05.01 09:00:00</td><td>buy</td>
+                <td>0.10</td><td>EURUSD</td><td>1.1000</td><td>0</td>
+                <td>0</td><td>2026.05.01 10:00:00</td><td>1.1050</td>
+                <td>0</td><td>0</td><td>0</td><td>50.25</td>
+            </tr>
+        </table>
+        """
+
+        trades = readfile(content)
+
+        self.assertEqual(len(trades), 1)
+        self.assertEqual(trades[0]["unique_id"], "12345")
+        self.assertEqual(trades[0]["type"], "BUY")
+        self.assertEqual(trades[0]["symbol"], "EURUSD")
+        self.assertEqual(trades[0]["profit"], 50.25)
+
+    def test_readfile_returns_fresh_results_each_call(self):
+        first_content = """
+        <table><tr><th>Ticket</th><th>Open Time</th><th>Type</th><th>Size</th>
+        <th>Item</th><th>Price</th><th>S / L</th><th>T / P</th><th>Close Time</th>
+        <th>Price</th><th>Commission</th><th>Taxes</th><th>Swap</th><th>Profit</th></tr>
+        <tr><td>first</td><td>2026.05.01 09:00:00</td><td>buy</td><td>0.10</td>
+        <td>EURUSD</td><td>1.1000</td><td>0</td><td>0</td>
+        <td>2026.05.01 10:00:00</td><td>1.1050</td><td>0</td><td>0</td><td>0</td><td>1</td></tr></table>
+        """
+        second_content = first_content.replace("first", "second")
+
+        readfile(first_content)
+        trades = readfile(second_content)
+
+        self.assertEqual([trade["unique_id"] for trade in trades], ["second"])
+
+    def test_reads_mt5_position_summary_rows(self):
+        content = """
+        <table>
+            <tr>
+                <th>Open Time</th><th>Position</th><th>Symbol</th><th>Type</th>
+                <th>Volume</th><th>Price</th><th>S / L</th><th>T / P</th>
+                <th>Close Time</th><th>Price</th><th>Commission</th><th>Swap</th><th>Profit</th>
+            </tr>
+            <tr>
+                <td>2026.05.02 11:00:00</td><td>7001</td><td>GBPUSD</td>
+                <td>sell</td><td>0.20</td><td>1.3000</td><td>0</td><td>0</td>
+                <td>2026.05.02 12:15:00</td><td>1.2900</td><td>0</td>
+                <td>0</td><td>200.00</td>
+            </tr>
+        </table>
+        """
+
+        trades = readfile(content)
+
+        self.assertEqual(len(trades), 1)
+        self.assertEqual(trades[0]["unique_id"], "7001")
+        self.assertEqual(trades[0]["type"], "SELL")
+        self.assertEqual(trades[0]["lot_size"], 0.20)
+        self.assertEqual(trades[0]["exit_price"], 1.2900)
+
+    def test_reads_utf16_encoded_mt5_html_bytes(self):
+        content = """
+        <table>
+            <tr>
+                <th>Open Time</th><th>Position</th><th>Symbol</th><th>Type</th>
+                <th>Volume</th><th>Price</th><th>S / L</th><th>T / P</th>
+                <th>Close Time</th><th>Price</th><th>Commission</th><th>Swap</th><th>Profit</th>
+            </tr>
+            <tr>
+                <td>2026.05.02 11:00:00</td><td>7002</td><td>GBPUSD</td>
+                <td>sell</td><td>0.20</td><td>1.3000</td><td>0</td><td>0</td>
+                <td>2026.05.02 12:15:00</td><td>1.2900</td><td>0</td>
+                <td>0</td><td>200.00</td>
+            </tr>
+        </table>
+        """.encode("utf-16")
+
+        trades = readfile(content)
+
+        self.assertEqual(len(trades), 1)
+        self.assertEqual(trades[0]["unique_id"], "7002")
+        self.assertEqual(trades[0]["type"], "SELL")
+
+    def test_reads_mt5_deal_rows_by_pairing_entry_and_exit(self):
+        content = """
+        <table>
+            <tr>
+                <th>Time</th><th>Deal</th><th>Symbol</th><th>Type</th>
+                <th>Direction</th><th>Volume</th><th>Price</th><th>Order</th>
+                <th>Commission</th><th>Swap</th><th>Profit</th><th>Balance</th><th>Comment</th>
+            </tr>
+            <tr>
+                <td>2026.05.03 08:00:00</td><td>8001</td><td>USDJPY</td>
+                <td>buy</td><td>in</td><td>0.30</td><td>155.100</td>
+                <td>9001</td><td>0</td><td>0</td><td>0</td><td>1000</td><td></td>
+            </tr>
+            <tr>
+                <td>2026.05.03 09:30:00</td><td>8002</td><td>USDJPY</td>
+                <td>sell</td><td>out</td><td>0.30</td><td>155.600</td>
+                <td>9002</td><td>0</td><td>0</td><td>150.75</td><td>1150.75</td><td></td>
+            </tr>
+        </table>
+        """
+
+        trades = readfile(content)
+
+        self.assertEqual(len(trades), 1)
+        self.assertEqual(trades[0]["unique_id"], "8001-8002")
+        self.assertEqual(trades[0]["type"], "BUY")
+        self.assertEqual(trades[0]["entry_price"], 155.100)
+        self.assertEqual(trades[0]["exit_price"], 155.600)
+        self.assertEqual(trades[0]["profit"], 150.75)
 
 
 class JournalStrategyStatsSignalTests(TestCase):
