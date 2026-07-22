@@ -70,6 +70,10 @@ INSTALLED_APPS = [
     'accounts.apps.AccountsConfig',
     'cloudinary',
     'cloudinary_storage',
+     "rest_framework",
+    "rest_framework.authtoken",
+    "api.apps.ApiConfig",
+
 ]
 
 MIDDLEWARE = [
@@ -188,4 +192,14 @@ STORAGES = {
     "staticfiles": {
         "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
+}
+
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.TokenAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
 }
