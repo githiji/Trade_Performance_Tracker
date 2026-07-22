@@ -3,7 +3,6 @@ import json
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db.models import Avg, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
@@ -11,6 +10,7 @@ from django.views.decorators.http import require_POST
 from .forms import EditTradeForm, JournalEntryForm, StartingBalanceForm, TradeForm
 from .models import JournalEntry, Strategy, Tag, Trade, UserProfile
 from .my_funcs import generate_ai_feedback, mt5_auto_collect, readfile
+from .services.statistics import summarize_trades
 
 
 def _trade_model_has_field(field_name):
@@ -148,11 +148,11 @@ def dashboard(request):
         equity.append(float(running_total))
         labels.append(trade.date.strftime("%Y-%m-%d"))
 
-    total_pnl = trades.aggregate(Sum("profit_loss"))["profit_loss__sum"] or 0
-    avg_pnl = trades.aggregate(Avg("profit_loss"))["profit_loss__avg"] or 0
-    total_trades = trades.count()
-    wins = trades.filter(profit_loss__gt=0).count()
-    win_rate = round((wins / total_trades) * 100, 2) if total_trades else 0
+    summary = summarize_trades(trades)
+    total_pnl = summary["total_pnl"]
+    avg_pnl = summary["avg_pnl"]
+    total_trades = summary["total_trades"]
+    win_rate = summary["win_rate"]
 
     dates = [trade.date.strftime("%Y-%m-%d") for trade in equity_trades]
     profits = [float(trade.profit_loss or 0) for trade in equity_trades]

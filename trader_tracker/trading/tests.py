@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone as dt_timezone
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -7,7 +7,8 @@ from django.test import TestCase
 from django.urls import reverse
 
 from trading.my_funcs import readfile
-from trading.models import JournalEntry, Strategy, Trade
+from trading.models import JournalEntry, Strategy, Trade, TradeEvent
+from trading.services.event_processor import create_trades_from_events
 
 
 class HtmlImportParserTests(TestCase):
@@ -268,6 +269,86 @@ class TradeDefaultStrategyTests(TestCase):
         )
 
         self.assertEqual(trade.strategy, self.second_strategy)
+
+
+class TradeEventProcessorTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="event-trader", password="testpass")
+
+    def test_create_trade_from_open_and_close_events(self):
+        open_event = TradeEvent.objects.create(
+            user=self.user,
+            event_id="open-1",
+            account="123456",
+            event="OPEN",
+            status="FILLED",
+            symbol="EURUSD",
+            side="BUY",
+            volume=Decimal("0.10"),
+            price=Decimal("1.10000"),
+            profit=Decimal("0.00"),
+            event_time=datetime(2026, 5, 3, 8, 0, tzinfo=dt_timezone.utc),
+        )
+        close_event = TradeEvent.objects.create(
+            user=self.user,
+            event_id="close-1",
+            account="123456",
+            event="CLOSE",
+            status="FILLED",
+            symbol="EURUSD",
+            side="SELL",
+            volume=Decimal("0.10"),
+            price=Decimal("1.10500"),
+            profit=Decimal("50.25"),
+            event_time=datetime(2026, 5, 3, 9, 0, tzinfo=dt_timezone.utc),
+        )
+
+        created_trades = create_trades_from_events(self.user)
+
+        self.assertEqual(len(created_trades), 1)
+        trade = created_trades[0]
+        self.assertEqual(trade.unique_id, f"events:{open_event.event_id}:{close_event.event_id}")
+        self.assertEqual(trade.instrument, "EURUSD")
+        self.assertEqual(trade.direction, "BUY")
+        self.assertEqual(trade.entry_price, Decimal("1.10000"))
+        self.assertEqual(trade.exit_price, Decimal("1.10500"))
+        self.assertEqual(trade.lot_size, Decimal("0.10"))
+        self.assertEqual(trade.profit_loss, Decimal("50.25"))
+
+    def test_create_trades_from_events_is_idempotent(self):
+        TradeEvent.objects.create(
+            user=self.user,
+            event_id="open-2",
+            account="123456",
+            event="OPEN",
+            status="FILLED",
+            symbol="GBPUSD",
+            side="SELL",
+            volume=Decimal("0.20"),
+            price=Decimal("1.30000"),
+            profit=Decimal("0.00"),
+            event_time=datetime(2026, 5, 3, 8, 0, tzinfo=dt_timezone.utc),
+        )
+        TradeEvent.objects.create(
+            user=self.user,
+            event_id="close-2",
+            account="123456",
+            event="CLOSE",
+            status="FILLED",
+            symbol="GBPUSD",
+            side="BUY",
+            volume=Decimal("0.20"),
+            price=Decimal("1.29000"),
+            profit=Decimal("200.00"),
+            event_time=datetime(2026, 5, 3, 9, 0, tzinfo=dt_timezone.utc),
+        )
+
+        first_run = create_trades_from_events(self.user)
+        second_run = create_trades_from_events(self.user)
+
+        self.assertEqual(len(first_run), 1)
+        self.assertEqual(second_run, [])
+        self.assertEqual(Trade.objects.filter(user=self.user, instrument="GBPUSD").count(), 1)
 
 
 class DeleteViewsTests(TestCase):
