@@ -8,49 +8,109 @@ from django.db import migrations, models
 def populate_trading_accounts(apps, schema_editor):
     TradingAccount = apps.get_model('trading', 'TradingAccount')
     db_alias = schema_editor.connection.alias
+    connection = schema_editor.connection
 
-    with schema_editor.connection.cursor() as cursor:
-        cursor.execute("SELECT id, user_id, account FROM trading_tradeevent WHERE account IS NOT NULL AND account != ''")
+    # Step 1: Convert every empty string ("") or whitespace-only string in account columns to SQL NULL
+    # This prevents PostgreSQL from failing when casting CharField to BIGINT.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE trading_tradeevent SET account = NULL "
+            "WHERE account IS NOT NULL AND (account = '' OR TRIM(account) = '')"
+        )
+        cursor.execute(
+            "UPDATE trading_trade SET account = NULL "
+            "WHERE account IS NOT NULL AND (account = '' OR TRIM(account) = '')"
+        )
+
+    # Step 2: Fetch rows with non-NULL account values
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT id, user_id, account FROM trading_tradeevent "
+            "WHERE account IS NOT NULL AND TRIM(account) != ''"
+        )
         event_rows = cursor.fetchall()
 
-        cursor.execute("SELECT id, user_id, account FROM trading_trade WHERE account IS NOT NULL AND account != ''")
+        cursor.execute(
+            "SELECT id, user_id, account FROM trading_trade "
+            "WHERE account IS NOT NULL AND TRIM(account) != ''"
+        )
         trade_rows = cursor.fetchall()
 
     account_map = {}
 
-    for row_id, user_id, account_num in event_rows:
-        account_str = str(account_num).strip()
-        if not account_str or account_str.isdigit() is False and not account_str.isalnum():
-            continue
+    def get_or_create_account(user_id, raw_account):
+        account_str = str(raw_account).strip()
+        if not account_str:
+            return None
+
         key = (user_id, account_str)
-        if key not in account_map:
+        if key in account_map:
+            return account_map[key]
+
+        # 1. Look for existing TradingAccount with this account_number for this user
+        acct = TradingAccount.objects.using(db_alias).filter(
+            user_id=user_id, account_number=account_str
+        ).first()
+
+        # 2. Idempotency check: if account_str is purely digits, check if it's already a TradingAccount ID
+        if acct is None and account_str.isdigit():
+            possible_acct = TradingAccount.objects.using(db_alias).filter(
+                id=int(account_str), user_id=user_id
+            ).first()
+            if possible_acct:
+                acct = possible_acct
+
+        # 3. If not found, create a new TradingAccount record
+        if acct is None:
             acct, _ = TradingAccount.objects.using(db_alias).get_or_create(
                 user_id=user_id,
                 account_number=account_str,
                 defaults={'nickname': f'Account {account_str}'}
             )
-            account_map[key] = acct.id
-        account_id = account_map[key]
-        with schema_editor.connection.cursor() as cursor:
-            cursor.execute("UPDATE trading_tradeevent SET account = %s WHERE id = %s", [str(account_id), row_id])
 
-    for row_id, user_id, account_num in trade_rows:
-        account_str = str(account_num).strip()
-        if not account_str or account_str.isdigit() is False and not account_str.isalnum():
-            continue
-        key = (user_id, account_str)
-        if key not in account_map:
-            acct, _ = TradingAccount.objects.using(db_alias).get_or_create(
-                user_id=user_id,
-                account_number=account_str,
-                defaults={'nickname': f'Account {account_str}'}
-            )
-            account_map[key] = acct.id
-        account_id = account_map[key]
-        with schema_editor.connection.cursor() as cursor:
-            cursor.execute("UPDATE trading_trade SET account = %s WHERE id = %s", [str(account_id), row_id])
+        account_map[key] = acct.id
+        return acct.id
 
-   
+    # Step 3: Replace valid account string with corresponding TradingAccount ID (stored as string prior to column alter)
+    for row_id, user_id, raw_account in event_rows:
+        acct_id = get_or_create_account(user_id, raw_account)
+        with connection.cursor() as cursor:
+            if acct_id is not None:
+                cursor.execute(
+                    "UPDATE trading_tradeevent SET account = %s WHERE id = %s",
+                    [str(acct_id), row_id]
+                )
+            else:
+                cursor.execute(
+                    "UPDATE trading_tradeevent SET account = NULL WHERE id = %s",
+                    [row_id]
+                )
+
+    for row_id, user_id, raw_account in trade_rows:
+        acct_id = get_or_create_account(user_id, raw_account)
+        with connection.cursor() as cursor:
+            if acct_id is not None:
+                cursor.execute(
+                    "UPDATE trading_trade SET account = %s WHERE id = %s",
+                    [str(acct_id), row_id]
+                )
+            else:
+                cursor.execute(
+                    "UPDATE trading_trade SET account = NULL WHERE id = %s",
+                    [row_id]
+                )
+
+    # Step 4: Final safety sweep to ensure no empty or whitespace strings remain
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE trading_tradeevent SET account = NULL "
+            "WHERE account IS NOT NULL AND (account = '' OR TRIM(account) = '')"
+        )
+        cursor.execute(
+            "UPDATE trading_trade SET account = NULL "
+            "WHERE account IS NOT NULL AND (account = '' OR TRIM(account) = '')"
+        )
+
 
 class Migration(migrations.Migration):
 
@@ -95,3 +155,4 @@ class Migration(migrations.Migration):
             field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='events', to='trading.tradingaccount'),
         ),
     ]
+
