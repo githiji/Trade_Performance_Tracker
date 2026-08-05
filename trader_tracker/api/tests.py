@@ -51,6 +51,6 @@ class UploadEventsTests(APITestCase):
         self.assertTrue(
             Trade.objects.filter(
                 user=self.user,
-                unique_id="events:api-open-1:api-close-1",
+                unique_id="events:123456:api-open-1:api-close-1",
             ).exists()
         )

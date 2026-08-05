@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import JournalEntry, STRATEGY_OUTCOME_CHOICES, Tag, Trade, UserProfile
+from .models import JournalEntry, STRATEGY_OUTCOME_CHOICES, Tag, Trade, TradingAccount, UserProfile
 
 
 INPUT_CLASS = (
@@ -10,8 +10,39 @@ INPUT_CLASS = (
 )
 
 
+class TradingAccountForm(forms.ModelForm):
+    class Meta:
+        model = TradingAccount
+        fields = [
+            "account_number",
+            "nickname",
+            "broker",
+            "server",
+            "currency",
+            "leverage",
+            "initial_balance",
+            "is_active",
+        ]
+        widgets = {
+            "account_number": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "e.g. 1514016661"}),
+            "nickname": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "e.g. FTMO / E8 / Personal"}),
+            "broker": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "e.g. FTMO / IC Markets"}),
+            "server": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "e.g. FTMO-Demo"}),
+            "currency": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "USD"}),
+            "leverage": forms.NumberInput(attrs={"class": INPUT_CLASS, "step": "1"}),
+            "initial_balance": forms.NumberInput(attrs={"class": INPUT_CLASS, "step": "0.01"}),
+            "is_active": forms.CheckboxInput(attrs={"class": "h-5 w-5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"}),
+        }
+
+
 class TradeForm(forms.ModelForm):
     file = forms.FileField(required=False, label="Trade History File (MT4 or MT5 HTML)")
+    account = forms.ModelChoiceField(
+        queryset=TradingAccount.objects.none(),
+        required=False,
+        label="Trading Account",
+        widget=forms.Select(attrs={"class": INPUT_CLASS}),
+    )
     tags = forms.ModelMultipleChoiceField(
         queryset=Tag.objects.none(),
         required=False,
@@ -22,12 +53,14 @@ class TradeForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if user is not None:
             self.fields["tags"].queryset = Tag.objects.filter(user=user)
+            self.fields["account"].queryset = TradingAccount.objects.filter(user=user)
         else:
             self.fields["tags"].queryset = Tag.objects.none()
+            self.fields["account"].queryset = TradingAccount.objects.none()
 
     class Meta:
         model = Trade
-        fields = ["file", "notes", "tags", "followed_strategy", "strategy_outcome"]
+        fields = ["account", "file", "notes", "tags", "followed_strategy", "strategy_outcome"]
         widgets = {
             "file": forms.FileInput(attrs={"class": INPUT_CLASS, "accept": ".html,.htm"}),
             "notes": forms.Textarea(attrs={"rows": 3, "class": INPUT_CLASS}),
@@ -39,9 +72,17 @@ class TradeForm(forms.ModelForm):
 
 
 class EditTradeForm(forms.ModelForm):
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        user = user or getattr(self.instance, "user", None)
+        if user is not None:
+            self.fields["account"].queryset = TradingAccount.objects.filter(user=user)
+            self.fields["tags"].queryset = Tag.objects.filter(user=user)
+
     class Meta:
         model = Trade
         fields = [
+            "account",
             "date",
             "instrument",
             "direction",
@@ -56,6 +97,7 @@ class EditTradeForm(forms.ModelForm):
             "strategy_outcome",
         ]
         widgets = {
+            "account": forms.Select(attrs={"class": INPUT_CLASS}),
             "date": forms.DateInput(attrs={"type": "date", "class": INPUT_CLASS}),
             "instrument": forms.TextInput(attrs={"class": INPUT_CLASS}),
             "direction": forms.Select(attrs={"class": INPUT_CLASS}),

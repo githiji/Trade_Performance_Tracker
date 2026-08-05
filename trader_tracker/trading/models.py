@@ -25,10 +25,42 @@ class Strategy(models.Model):
         return self.name
 
 
+class TradingAccount(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="trading_accounts")
+    account_number = models.CharField(max_length=50)
+    broker = models.CharField(max_length=100, blank=True)
+    server = models.CharField(max_length=100, blank=True)
+    nickname = models.CharField(max_length=100, blank=True)
+    currency = models.CharField(max_length=10, blank=True)
+    leverage = models.DecimalField(max_digits=8, decimal_places=2, default=1)
+    initial_balance = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "account_number"],
+                name="unique_account_number_per_user",
+            )
+        ]
+        ordering = ["account_number"]
+
+    def __str__(self):
+        return self.nickname or f"Account {self.account_number}"
+
+
 class Trade(models.Model):
-    unique_id = models.CharField(max_length=255, unique=True, null=True)
+    unique_id = models.CharField(max_length=255, null=True, blank=True)
     strategy = models.ForeignKey(Strategy, on_delete=models.CASCADE, null=True, blank=True)
     user = models.ForeignKey(User, on_delete=models.CASCADE)
+    account = models.ForeignKey(
+        TradingAccount,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="trades",
+    )
     date = models.DateField()
     instrument = models.CharField(max_length=100)
     direction = models.CharField(max_length=4, choices=[("BUY", "Buy"), ("SELL", "Sell")])
@@ -46,6 +78,10 @@ class Trade(models.Model):
         null=True,
     )
 
+    @property
+    def account_number(self):
+        return self.account.account_number if self.account else ""
+
     def save(self, *args, **kwargs):
         if not self.strategy_id and self.user_id:
             default_strategy = Strategy.objects.filter(user_id=self.user_id).order_by(
@@ -57,7 +93,17 @@ class Trade(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.user.username} - {self.instrument} - {self.date} - {self.direction}"
+        account = f" - {self.account_number}" if self.account_number else ""
+        return f"{self.user.username}{account} - {self.instrument} - {self.date} - {self.direction}"
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "account", "unique_id"],
+                condition=models.Q(unique_id__isnull=False),
+                name="unique_trade_per_user_account",
+            )
+        ]
 
 
 class UserProfile(models.Model):
@@ -103,17 +149,20 @@ class JournalEntry(models.Model):
         return f"{self.user.username} - {self.trade} - {self.date}"
 
 
-from django.db import models
-from django.contrib.auth.models import User
-
 
 class TradeEvent(models.Model):
 
     user = models.ForeignKey(User, on_delete=models.CASCADE)
 
-    event_id = models.CharField(max_length=100, unique=True)
+    event_id = models.CharField(max_length=100)
 
-    account = models.CharField(max_length=50)
+    account = models.ForeignKey(
+        TradingAccount,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="events",
+    )
 
     event = models.CharField(max_length=50)
 
@@ -141,8 +190,17 @@ class TradeEvent(models.Model):
 
     synced = models.BooleanField(default=True)
 
+    @property
+    def account_number(self):
+        return self.account.account_number if self.account else ""
+
     class Meta:
         ordering = ["-event_time"]
-
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "account", "event_id"],
+                name="unique_event_per_user_account",
+            )
+        ]
 
 

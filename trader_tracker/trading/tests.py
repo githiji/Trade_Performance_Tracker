@@ -7,7 +7,8 @@ from django.test import TestCase
 from django.urls import reverse
 
 from trading.my_funcs import readfile
-from trading.models import JournalEntry, Strategy, Trade, TradeEvent
+from trading.models import JournalEntry, Strategy, Trade, TradeEvent, TradingAccount
+from trading.services.account_service import TradingAccountService
 from trading.services.event_processor import create_trades_from_events
 
 
@@ -275,6 +276,18 @@ class TradeEventProcessorTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="event-trader", password="testpass")
 
+    def test_sync_service_auto_creates_missing_trading_account(self):
+        account, created = TradingAccountService.get_or_create_for_user(
+            self.user,
+            "1514016661",
+            defaults={"nickname": "Account 1514016661"},
+        )
+
+        self.assertTrue(created)
+        self.assertEqual(account.user, self.user)
+        self.assertEqual(account.account_number, "1514016661")
+        self.assertEqual(account.nickname, "Account 1514016661")
+
     def test_create_trade_from_open_and_close_events(self):
         open_event = TradeEvent.objects.create(
             user=self.user,
@@ -307,7 +320,8 @@ class TradeEventProcessorTests(TestCase):
 
         self.assertEqual(len(created_trades), 1)
         trade = created_trades[0]
-        self.assertEqual(trade.unique_id, f"events:{open_event.event_id}:{close_event.event_id}")
+        self.assertEqual(trade.unique_id, f"events:{open_event.account_number}:{open_event.event_id}:{close_event.event_id}")
+        self.assertEqual(trade.account, open_event.account)
         self.assertEqual(trade.instrument, "EURUSD")
         self.assertEqual(trade.direction, "BUY")
         self.assertEqual(trade.entry_price, Decimal("1.10000"))

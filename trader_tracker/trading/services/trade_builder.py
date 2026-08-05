@@ -9,8 +9,13 @@ OPEN_KEYWORDS = ("open", "opened", "entry", "entered")
 
 
 def build_trade_from_events(open_event, close_event):
+    account = open_event.account
     unique_id = trade_unique_id(open_event, close_event)
-    if Trade.objects.filter(user=open_event.user, unique_id=unique_id).exists():
+    if Trade.objects.filter(
+        user=open_event.user,
+        account=account,
+        unique_id=unique_id,
+    ).exists():
         return None
 
     direction = normalize_side(open_event.side)
@@ -20,6 +25,7 @@ def build_trade_from_events(open_event, close_event):
     return Trade.objects.create(
         unique_id=unique_id,
         user=open_event.user,
+        account=account,
         date=open_event.event_time.date(),
         instrument=open_event.symbol,
         direction=direction,
@@ -32,7 +38,7 @@ def build_trade_from_events(open_event, close_event):
 
 
 def trade_unique_id(open_event, close_event):
-    return f"events:{open_event.event_id}:{close_event.event_id}"
+    return f"events:{open_event.account_number}:{open_event.event_id}:{close_event.event_id}"
 
 
 def trade_notes(open_event, close_event):

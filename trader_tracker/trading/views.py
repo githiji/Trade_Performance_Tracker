@@ -8,8 +8,9 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from .forms import EditTradeForm, JournalEntryForm, StartingBalanceForm, TradeForm
-from .models import JournalEntry, Strategy, Tag, Trade, UserProfile
+from .models import JournalEntry, Strategy, Tag, Trade, TradingAccount, UserProfile
 from .my_funcs import generate_ai_feedback, mt5_auto_collect, readfile
+from .services.dashboard_service import DashboardService
 from .services.statistics import summarize_trades
 
 
@@ -17,9 +18,12 @@ def _trade_model_has_field(field_name):
     return any(field.name == field_name for field in Trade._meta.fields)
 
 
-def _user_journal_form(user, *args, **kwargs):
+def _user_journal_form(user, account_id=None, *args, **kwargs):
     form = JournalEntryForm(*args, **kwargs)
-    form.fields["trade"].queryset = Trade.objects.filter(user=user)
+    queryset = Trade.objects.filter(user=user)
+    if account_id:
+        queryset = queryset.filter(account_id=account_id)
+    form.fields["trade"].queryset = queryset
     return form
 
 
@@ -112,7 +116,14 @@ def dashboard(request):
     else:
         balance_form = StartingBalanceForm(instance=profile)
 
+    account_id = request.GET.get("account")
+    accounts = TradingAccount.objects.filter(user=request.user).order_by("account_number")
+    selected_account = accounts.filter(id=account_id).first() if account_id else None
+
     trades = Trade.objects.filter(user=request.user)
+    if selected_account:
+        trades = trades.filter(account=selected_account)
+
     tag_id = request.GET.get("tag")
     instrument = request.GET.get("instrument")
     direction = request.GET.get("direction")
@@ -169,6 +180,9 @@ def dashboard(request):
     consistency_score = round((followed_count / total_trades) * 100, 2) if total_trades else 0
     remaining_ratio = 100 - strategy_ratio
 
+    portfolio_summary = DashboardService.get_portfolio_summary(request.user, account_id=account_id or None)
+    account_stats = DashboardService.get_account_statistics(request.user)
+
     context = {
         "trades": display_trades,
         "equity": equity,
@@ -184,6 +198,10 @@ def dashboard(request):
         "strategy_ratio": strategy_ratio,
         "remaining_ratio": remaining_ratio,
         "consistency_score": consistency_score,
+        "accounts": accounts,
+        "selected_account": selected_account,
+        "portfolio_summary": portfolio_summary,
+        "account_stats": account_stats,
     }
 
     return render(request, "trading/dashboard.html", context)
@@ -191,8 +209,13 @@ def dashboard(request):
 
 @login_required(login_url="/login")
 def journal(request):
+    account_id = request.GET.get("account")
+    selected_account = None
+    if account_id:
+        selected_account = TradingAccount.objects.filter(user=request.user, id=account_id).first()
+
     if request.method == "POST":
-        form = _user_journal_form(request.user, request.POST, request.FILES)
+        form = _user_journal_form(request.user, request.POST, request.FILES, account_id=selected_account.id if selected_account else None)
         if form.is_valid():
             followed = form.cleaned_data.get("followed_strategy")
             outcome = form.cleaned_data.get("strategy_outcome")
@@ -202,7 +225,7 @@ def journal(request):
                 return render(
                     request,
                     "trading/journal.html",
-                    {"form": form, "entries": JournalEntry.objects.filter(user=request.user)},
+                    {"form": form, "entries": JournalEntry.objects.filter(user=request.user), "accounts": TradingAccount.objects.filter(user=request.user)},
                 )
 
             entry = form.save(commit=False)
@@ -215,10 +238,13 @@ def journal(request):
 
         messages.error(request, "There was an error with your entry. Please check the form.")
     else:
-        form = _user_journal_form(request.user)
+        form = _user_journal_form(request.user, account_id=selected_account.id if selected_account else None)
 
-    entries = JournalEntry.objects.filter(user=request.user).order_by("-date")
-    return render(request, "trading/journal.html", {"form": form, "entries": entries})
+    entries = JournalEntry.objects.filter(user=request.user)
+    if selected_account:
+        entries = entries.filter(trade__account=selected_account)
+    entries = entries.order_by("-date")
+    return render(request, "trading/journal.html", {"form": form, "entries": entries, "accounts": TradingAccount.objects.filter(user=request.user), "selected_account": selected_account})
 
 
 @login_required(login_url="/login")

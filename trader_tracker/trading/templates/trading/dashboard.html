@@ -22,6 +22,15 @@
           <p class="text-sm uppercase tracking-[0.24em] text-slate-500">Performance Overview</p>
           <h1 class="mt-2 text-3xl font-semibold text-slate-900">Dashboard</h1>
         </div>
+        <form method="get" class="flex items-center gap-3">
+          <label class="text-sm font-semibold text-slate-700">Account</label>
+          <select name="account" onchange="this.form.submit()" class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-900">
+            <option value="">All Accounts</option>
+            {% for account in accounts %}
+              <option value="{{ account.id }}" {% if selected_account and selected_account.id == account.id %}selected{% endif %}>{{ account.nickname|default:account.account_number }}</option>
+            {% endfor %}
+          </select>
+        </form>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
           <div class="rounded-2xl bg-slate-50 p-4">
             <p class="text-xs uppercase tracking-[0.18em] text-slate-500">Total P&amp;L</p>
@@ -41,15 +50,37 @@
 
     <div class="grid gap-6 md:grid-cols-2">
       <article class="rounded-3xl bg-white p-6 shadow-xl ring-1 ring-gray-200">
-        <p class="text-sm text-slate-500">Strategy Win Ratio</p>
-        <p class="mt-3 text-4xl font-semibold text-sky-700">{{ strategy_ratio }}%</p>
-        <p class="mt-2 text-sm text-slate-500">Last 10 followed trades</p>
+        <p class="text-sm text-slate-500">Portfolio Total P&amp;L</p>
+        <p class="mt-3 text-4xl font-semibold text-emerald-700">${{ portfolio_summary.total_pnl|floatformat:2 }}</p>
+        <p class="mt-2 text-sm text-slate-500">Across the current account scope</p>
       </article>
       <article class="rounded-3xl bg-white p-6 shadow-xl ring-1 ring-gray-200">
-        <p class="text-sm text-slate-500">Strategy Consistency</p>
-        <p class="mt-3 text-4xl font-semibold text-violet-700">{{ consistency_score }}%</p>
-        <p class="mt-2 text-sm text-slate-500">Followed trades vs total</p>
+        <p class="text-sm text-slate-500">Portfolio Win Rate</p>
+        <p class="mt-3 text-4xl font-semibold text-violet-700">{{ portfolio_summary.win_rate }}%</p>
+        <p class="mt-2 text-sm text-slate-500">{{ portfolio_summary.total_trades }} total trades</p>
       </article>
+    </div>
+
+    <div class="rounded-3xl bg-white p-6 shadow-xl ring-1 ring-gray-200">
+      <div class="flex items-center justify-between gap-4">
+        <div>
+          <p class="text-sm uppercase tracking-[0.18em] text-slate-500">Account Breakdown</p>
+          <h2 class="text-xl font-semibold text-slate-900">Per-account stats</h2>
+        </div>
+      </div>
+      <div class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {% for stats in account_stats %}
+          <article class="rounded-2xl bg-slate-50 p-4">
+            <p class="text-sm font-semibold text-slate-900">{{ stats.account.nickname|default:stats.account.account_number }}</p>
+            <p class="mt-2 text-sm text-slate-500">Balance: ${{ stats.balance|floatformat:2 }}</p>
+            <p class="text-sm text-slate-500">PnL: ${{ stats.pnl|floatformat:2 }}</p>
+            <p class="text-sm text-slate-500">Win rate: {{ stats.win_rate }}%</p>
+            <p class="text-sm text-slate-500">Trades: {{ stats.trade_count }}</p>
+          </article>
+        {% empty %}
+          <div class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500">No accounts available yet.</div>
+        {% endfor %}
+      </div>
     </div>
 
     <div class="rounded-3xl bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 p-6 text-white shadow-xl">

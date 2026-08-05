@@ -1,7 +1,47 @@
 from django.db import transaction
 
 from trading.models import TradeEvent
+from trading.services.account_service import TradingAccountService
 from trading.services.trade_builder import build_trade_from_events, event_role, events_match
+
+
+@transaction.atomic
+def process_event(event):
+    """
+    Receives a TradeEvent, looks up/creates TradingAccount,
+    creates/updates Trade and preserves the account relationship.
+    """
+    if not event.account:
+        account_number = str(getattr(event, "account_number", "") or "").strip()
+        if not account_number:
+            account_number = "DEFAULT"
+        account, _ = TradingAccountService.get_or_create_for_user(
+            user=event.user,
+            account_number=account_number,
+        )
+        event.account = account
+        event.save(update_fields=["account"])
+
+    role = event_role(event)
+    if role != "close":
+        return None
+
+    open_candidates = list(
+        TradeEvent.objects.filter(
+            user=event.user,
+            account=event.account,
+            symbol=event.symbol,
+            event_time__lte=event.event_time,
+        ).order_by("event_time", "id")
+    )
+
+    open_events = [e for e in open_candidates if event_role(e) in ("open", None) and e.id != event.id]
+    open_event = first_matching_open_event(open_events, event)
+
+    if not open_event:
+        return None
+
+    return build_trade_from_events(open_event, event)
 
 
 @transaction.atomic
@@ -9,6 +49,7 @@ def create_trades_from_events(user):
     events = list(
         TradeEvent.objects.select_for_update()
         .filter(user=user)
+        .select_related("account")
         .order_by("event_time", "id")
     )
 
@@ -30,7 +71,8 @@ def create_trades_from_events(user):
             continue
 
         trade = build_trade_from_events(open_event, event)
-        open_events.remove(open_event)
+        if open_event in open_events:
+            open_events.remove(open_event)
 
         if trade:
             created_trades.append(trade)
