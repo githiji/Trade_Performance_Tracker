@@ -50,10 +50,7 @@ def populate_trading_accounts(apps, schema_editor):
         with schema_editor.connection.cursor() as cursor:
             cursor.execute("UPDATE trading_trade SET account = %s WHERE id = %s", [str(account_id), row_id])
 
-    with schema_editor.connection.cursor() as cursor:
-        cursor.execute("UPDATE trading_tradeevent SET account = NULL WHERE account = '' OR account IS NULL")
-        cursor.execute("UPDATE trading_trade SET account = NULL WHERE account = '' OR account IS NULL")
-
+   
 
 class Migration(migrations.Migration):
 
