@@ -143,6 +143,16 @@ class Migration(migrations.Migration):
             model_name='tradingaccount',
             constraint=models.UniqueConstraint(fields=('user', 'account_number'), name='unique_account_number_per_user'),
         ),
+        migrations.AlterField(
+            model_name='trade',
+            name='account',
+            field=models.CharField(blank=True, max_length=50, null=True),
+        ),
+        migrations.AlterField(
+            model_name='tradeevent',
+            name='account',
+            field=models.CharField(blank=True, max_length=50, null=True),
+        ),
         migrations.RunPython(populate_trading_accounts, reverse_code=migrations.RunPython.noop),
         migrations.AlterField(
             model_name='trade',
