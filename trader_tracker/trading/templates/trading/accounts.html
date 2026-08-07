@@ -1,0 +1,364 @@
+{% extends "trading/base.html" %}
+
+{% block title %}Trading Accounts - TradeTracker{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+  <!-- PAGE HEADER -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-gray-900/60 backdrop-blur-xl p-6 rounded-3xl border border-white/10 shadow-2xl">
+    <div>
+      <h1 class="text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5m0 0h4m-4 0V11m0 0M9 7h6m-6 4h6m-6 4h6" />
+        </svg>
+        Trading Accounts
+      </h1>
+      <p class="text-sm text-gray-400 mt-1">
+        Manage prop firm challenges, funded accounts, personal live accounts, and lifecycle status.
+      </p>
+    </div>
+    
+    <div>
+      <button id="toggle-add-modal" type="button" class="inline-flex items-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-500 transition-all duration-200">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+        </svg>
+        Create New Account
+      </button>
+    </div>
+  </div>
+
+  <!-- SUMMARY STATS GRID -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+    <div class="bg-gray-900/50 backdrop-blur-xl border border-white/10 rounded-2xl p-4 text-center">
+      <p class="text-xs font-medium text-gray-400 uppercase tracking-wider">Total</p>
+      <p class="text-2xl font-bold text-white mt-1">{{ total_count }}</p>
+    </div>
+    <div class="bg-emerald-950/30 border border-emerald-500/20 rounded-2xl p-4 text-center">
+      <p class="text-xs font-medium text-emerald-400 uppercase tracking-wider">Active</p>
+      <p class="text-2xl font-bold text-emerald-300 mt-1">{{ active_count }}</p>
+    </div>
+    <div class="bg-purple-950/30 border border-purple-500/20 rounded-2xl p-4 text-center">
+      <p class="text-xs font-medium text-purple-400 uppercase tracking-wider">Funded</p>
+      <p class="text-2xl font-bold text-purple-300 mt-1">{{ funded_count }}</p>
+    </div>
+    <div class="bg-blue-950/30 border border-blue-500/20 rounded-2xl p-4 text-center">
+      <p class="text-xs font-medium text-blue-400 uppercase tracking-wider">Challenge</p>
+      <p class="text-2xl font-bold text-blue-300 mt-1">{{ challenge_count }}</p>
+    </div>
+    <div class="bg-rose-950/30 border border-rose-500/20 rounded-2xl p-4 text-center">
+      <p class="text-xs font-medium text-rose-400 uppercase tracking-wider">Breached</p>
+      <p class="text-2xl font-bold text-rose-300 mt-1">{{ breached_count }}</p>
+    </div>
+    <div class="bg-slate-900/50 border border-slate-700/50 rounded-2xl p-4 text-center">
+      <p class="text-xs font-medium text-slate-400 uppercase tracking-wider">Archived</p>
+      <p class="text-2xl font-bold text-slate-300 mt-1">{{ archived_count }}</p>
+    </div>
+  </div>
+
+  <!-- FILTERS BAR -->
+  <div class="bg-gray-900/60 backdrop-blur-xl border border-white/10 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <form method="get" class="flex flex-wrap items-center gap-3 w-full">
+      <!-- Search Input -->
+      <div class="relative flex-1 min-w-[200px]">
+        <input type="text" name="q" value="{{ query }}" placeholder="Search nickname, number, broker..." class="w-full rounded-xl bg-gray-950/80 border border-white/10 px-4 py-2 text-sm text-white placeholder-gray-500 focus:border-indigo-500 focus:outline-none">
+      </div>
+
+      <!-- Status Filter -->
+      <select name="status" onchange="this.form.submit()" class="rounded-xl bg-gray-950/80 border border-white/10 px-3 py-2 text-sm text-gray-300 focus:border-indigo-500 focus:outline-none">
+        <option value="">All Statuses</option>
+        {% for val, label in status_choices %}
+          <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+
+      <!-- Account Type Filter -->
+      <select name="type" onchange="this.form.submit()" class="rounded-xl bg-gray-950/80 border border-white/10 px-3 py-2 text-sm text-gray-300 focus:border-indigo-500 focus:outline-none">
+        <option value="">All Account Types</option>
+        {% for val, label in type_choices %}
+          <option value="{{ val }}" {% if type_filter == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+
+      <!-- Show Archived Toggle -->
+      <label class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer">
+        <input type="checkbox" name="show_archived" value="1" onchange="this.form.submit()" {% if request.GET.show_archived %}checked{% endif %} class="h-4 w-4 rounded border-gray-700 bg-gray-950 text-indigo-600 focus:ring-indigo-500">
+        Show Archived
+      </label>
+
+      <button type="submit" class="px-4 py-2 rounded-xl bg-white/10 text-sm font-medium text-white hover:bg-white/20 transition">Filter</button>
+      {% if status_filter or type_filter or broker_filter or query or request.GET.show_archived %}
+        <a href="{% url 'accounts_list' %}" class="px-3 py-2 rounded-xl text-sm font-medium text-gray-400 hover:text-white transition">Clear</a>
+      {% endif %}
+    </form>
+  </div>
+
+  <!-- CREATE ACCOUNT MODAL / CARD -->
+  <div id="add-account-card" class="hidden bg-gray-900/90 backdrop-blur-xl border border-indigo-500/30 rounded-3xl p-6 shadow-2xl space-y-6">
+    <div class="flex items-center justify-between border-b border-white/10 pb-4">
+      <h2 class="text-xl font-bold text-white flex items-center gap-2">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        Add New Trading Account
+      </h2>
+      <button id="close-add-modal" type="button" class="text-gray-400 hover:text-white transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <form method="post" action="{% url 'create_account' %}" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {% csrf_token %}
+      
+      <div>
+        <label class="block text-xs font-medium text-gray-400 mb-1">Nickname (Display Name)</label>
+        {{ form.nickname }}
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-400 mb-1">Account Number / Login *</label>
+        {{ form.account_number }}
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-400 mb-1">Account Type *</label>
+        {{ form.account_type }}
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-400 mb-1">Status *</label>
+        {{ form.status }}
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-400 mb-1">Broker</label>
+        {{ form.broker }}
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-400 mb-1">Server</label>
+        {{ form.server }}
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-400 mb-1">Currency</label>
+        {{ form.currency }}
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-400 mb-1">Leverage (e.g. 100)</label>
+        {{ form.leverage }}
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-gray-400 mb-1">Initial Balance</label>
+        {{ form.initial_balance }}
+      </div>
+
+      <div class="md:col-span-3 flex justify-end gap-3 border-t border-white/10 pt-4 mt-2">
+        <button id="cancel-add-modal" type="button" class="px-5 py-2.5 rounded-xl bg-white/10 text-sm font-medium text-gray-300 hover:bg-white/20 transition">Cancel</button>
+        <button type="submit" class="px-6 py-2.5 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-500 shadow-lg shadow-indigo-500/20 transition">Create Account</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ACCOUNTS GRID -->
+  {% if accounts %}
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {% for account in accounts %}
+        <div class="flex flex-col justify-between bg-gray-900/70 backdrop-blur-xl border border-white/10 rounded-3xl p-6 shadow-xl transition-all duration-300 hover:border-white/20 hover:shadow-2xl relative overflow-hidden group">
+          
+          <!-- Top Indicator Accent Line -->
+          <div class="absolute top-0 left-0 right-0 h-1.5 
+            {% if account.status == 'ACTIVE' %}bg-emerald-500 shadow-emerald-500/50
+            {% elif account.status == 'PASSED' %}bg-cyan-500 shadow-cyan-500/50
+            {% elif account.status == 'FUNDED' %}bg-purple-500 shadow-purple-500/50
+            {% elif account.status == 'BREACHED' %}bg-rose-500 shadow-rose-500/50
+            {% else %}bg-slate-600{% endif %}"></div>
+
+          <div>
+            <!-- Card Header -->
+            <div class="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <h3 class="text-xl font-bold text-white tracking-wide group-hover:text-indigo-300 transition">
+                  {{ account.display_name }}
+                </h3>
+                <p class="text-xs text-gray-400 font-mono mt-0.5">
+                  #{{ account.account_number }}
+                </p>
+              </div>
+
+              <div class="flex flex-col items-end gap-1.5">
+                <!-- Status Badge -->
+                <span class="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider
+                  {% if account.status == 'ACTIVE' %}bg-emerald-500/10 text-emerald-400 border border-emerald-500/30
+                  {% elif account.status == 'PASSED' %}bg-cyan-500/10 text-cyan-400 border border-cyan-500/30
+                  {% elif account.status == 'FUNDED' %}bg-purple-500/10 text-purple-400 border border-purple-500/30
+                  {% elif account.status == 'BREACHED' %}bg-rose-500/10 text-rose-400 border border-rose-500/30
+                  {% else %}bg-slate-500/10 text-slate-400 border border-slate-500/30{% endif %}">
+                  {{ account.get_status_display }}
+                </span>
+
+                <!-- Type Badge -->
+                <span class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
+                  {{ account.get_account_type_display }}
+                </span>
+              </div>
+            </div>
+
+            <!-- Details Grid -->
+            <div class="grid grid-cols-2 gap-3 bg-gray-950/60 rounded-2xl p-4 border border-white/5 mb-6 text-sm">
+              <div>
+                <span class="text-xs text-gray-400 block">Broker</span>
+                <span class="text-white font-medium truncate block">{{ account.broker|default:"N/A" }}</span>
+              </div>
+              <div>
+                <span class="text-xs text-gray-400 block">Server</span>
+                <span class="text-white font-medium truncate block">{{ account.server|default:"N/A" }}</span>
+              </div>
+              <div>
+                <span class="text-xs text-gray-400 block">Initial Balance</span>
+                <span class="text-white font-semibold">{{ account.currency }} {{ account.initial_balance|floatformat:2 }}</span>
+              </div>
+              <div>
+                <span class="text-xs text-gray-400 block">Leverage</span>
+                <span class="text-white font-medium">1:{{ account.leverage|floatformat:0 }}</span>
+              </div>
+              <div>
+                <span class="text-xs text-gray-400 block">Trades Recorded</span>
+                <span class="text-indigo-400 font-bold">{{ account.trade_count }}</span>
+              </div>
+              <div>
+                <span class="text-xs text-gray-400 block">Events Synced</span>
+                <span class="text-indigo-400 font-bold">{{ account.event_count }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card Actions -->
+          <div class="space-y-3 pt-2 border-t border-white/10">
+            
+            <!-- Primary Actions Row -->
+            <div class="flex items-center justify-between gap-2">
+              <a href="{% url 'edit_account' account.id %}" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 text-xs font-semibold text-white hover:bg-white/20 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+                Edit
+              </a>
+
+              {% if account.status == 'ACTIVE' %}
+                <form method="post" action="{% url 'mark_account_passed' account.id %}" class="inline">
+                  {% csrf_token %}
+                  <button type="submit" title="Mark as Passed Evaluation" class="px-2.5 py-2 rounded-xl bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30 border border-cyan-500/30 text-xs font-medium transition">
+                    Passed
+                  </button>
+                </form>
+                <form method="post" action="{% url 'mark_account_funded' account.id %}" class="inline">
+                  {% csrf_token %}
+                  <button type="submit" title="Mark as Funded" class="px-2.5 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/30 text-xs font-medium transition">
+                    Funded
+                  </button>
+                </form>
+                <form method="post" action="{% url 'mark_account_breached' account.id %}" class="inline">
+                  {% csrf_token %}
+                  <button type="submit" title="Mark as Breached" class="px-2.5 py-2 rounded-xl bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 border border-rose-500/30 text-xs font-medium transition">
+                    Breached
+                  </button>
+                </form>
+              {% elif account.status == 'PASSED' %}
+                <form method="post" action="{% url 'mark_account_funded' account.id %}" class="inline">
+                  {% csrf_token %}
+                  <button type="submit" class="px-3 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-500/30 text-xs font-medium transition">
+                    Mark Funded
+                  </button>
+                </form>
+              {% endif %}
+            </div>
+
+            <!-- Secondary Lifecycle Actions Row -->
+            <div class="flex items-center justify-between text-xs text-gray-400 pt-1">
+              {% if account.status == 'ARCHIVED' %}
+                <form method="post" action="{% url 'restore_account' account.id %}">
+                  {% csrf_token %}
+                  <button type="submit" class="text-emerald-400 hover:underline flex items-center gap-1 font-medium">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Restore Account
+                  </button>
+                </form>
+              {% else %}
+                <form method="post" action="{% url 'archive_account' account.id %}">
+                  {% csrf_token %}
+                  <button type="submit" class="text-gray-400 hover:text-white transition flex items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 012-2h10a2 2 0 012 2m-14 0v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                    </svg>
+                    Archive
+                  </button>
+                </form>
+              {% endif %}
+
+              <!-- Delete Button (Only enabled if can_delete) -->
+              {% if account.can_delete %}
+                <form method="post" action="{% url 'delete_account' account.id %}" onsubmit="return confirm('Are you sure you want to permanently delete this account?');">
+                  {% csrf_token %}
+                  <button type="submit" class="text-rose-400 hover:text-rose-300 font-medium transition flex items-center gap-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                    Delete
+                  </button>
+                </form>
+              {% else %}
+                <span class="text-gray-600 cursor-not-allowed flex items-center gap-1" title="Cannot delete account with trades or events. Archive instead.">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                  </svg>
+                  Locked (Has Data)
+                </span>
+              {% endif %}
+            </div>
+
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="bg-gray-900/40 backdrop-blur-xl border border-white/10 rounded-3xl p-12 text-center space-y-4">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-16 h-16 text-gray-600 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+      </svg>
+      <h3 class="text-xl font-bold text-white">No Trading Accounts Found</h3>
+      <p class="text-sm text-gray-400 max-w-md mx-auto">
+        No accounts match your current filters. Create a new account or adjust your filter parameters above.
+      </p>
+    </div>
+  {% endif %}
+
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    const addCard = document.getElementById('add-account-card');
+    const toggleBtn = document.getElementById('toggle-add-modal');
+    const closeBtn = document.getElementById('close-add-modal');
+    const cancelBtn = document.getElementById('cancel-add-modal');
+
+    function toggleForm() {
+      addCard.classList.toggle('hidden');
+      if (!addCard.classList.contains('hidden')) {
+        addCard.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+
+    toggleBtn?.addEventListener('click', toggleForm);
+    closeBtn?.addEventListener('click', toggleForm);
+    cancelBtn?.addEventListener('click', toggleForm);
+  });
+</script>
+{% endblock %}

@@ -337,6 +337,17 @@ def _aggregate_mt5_html_deals(deals):
             )
 
             if not open_position:
+                open_position = next(
+                    (
+                        position
+                        for position in open_positions
+                        if position["symbol"] == deal["symbol"]
+                        and position["remaining_volume"] > 0
+                    ),
+                    None,
+                )
+
+            if not open_position:
                 break
 
             closed_volume = min(remaining_volume, open_position["remaining_volume"])

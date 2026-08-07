@@ -7,7 +7,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
-from .forms import EditTradeForm, JournalEntryForm, StartingBalanceForm, TradeForm
+from django.db.models import Count, Q, Sum
+
+from .forms import EditTradeForm, JournalEntryForm, StartingBalanceForm, TradeForm, TradingAccountForm
 from .models import JournalEntry, Strategy, Tag, Trade, TradingAccount, UserProfile
 from .my_funcs import generate_ai_feedback, mt5_auto_collect, readfile
 from .services.dashboard_service import DashboardService
@@ -60,19 +62,36 @@ def collect_trades(request):
                     return render(request, "trading/add.html", {"form": form})
 
             has_unique_id = _trade_model_has_field("unique_id")
+            account = form.cleaned_data.get("account")
             saved_count = 0
 
-            for trade_data in trades:
+            for index, trade_data in enumerate(trades):
                 unique_id = trade_data.get("unique_id") or trade_data.get("ticket")
 
-                if has_unique_id and unique_id and Trade.objects.filter(
-                    unique_id=str(unique_id),
-                    user=request.user,
-                ).exists():
-                    continue
+                if has_unique_id and unique_id:
+                    unique_id = str(unique_id)
+                    query = Trade.objects.filter(unique_id=unique_id, user=request.user)
+                    if account:
+                        query = query.filter(account=account)
+
+                    if query.exists():
+                        # If trade matching exact price/volume/profit exists, skip as true duplicate
+                        profit_val = trade_data.get("profit") or trade_data.get("profit_loss", 0.0)
+                        if query.filter(
+                            instrument=trade_data["symbol"],
+                            lot_size=trade_data["lot_size"],
+                            profit_loss=profit_val,
+                        ).exists():
+                            continue
+
+                        # Disambiguate unique_id for additional trades in the same session sharing ticket number
+                        open_ts = trade_data["open_time"].strftime("%Y%m%d%H%M%S") if hasattr(trade_data["open_time"], "strftime") else str(trade_data["open_time"])
+                        close_ts = trade_data.get("close_time").strftime("%Y%m%d%H%M%S") if hasattr(trade_data.get("close_time"), "strftime") else index
+                        unique_id = f"{unique_id}_{open_ts}_{close_ts}"
 
                 create_kwargs = {
                     "user": request.user,
+                    "account": account,
                     "date": trade_data["open_time"],
                     "instrument": trade_data["symbol"],
                     "direction": trade_data["type"],
@@ -355,3 +374,159 @@ def edit_trade(request, trade_id):
         form = EditTradeForm(instance=trade)
 
     return render(request, "trading/edit_trade.html", {"form": form, "trade": trade})
+
+
+@login_required(login_url="/login")
+def accounts_list(request):
+    user_accounts = TradingAccount.objects.filter(user=request.user)
+
+    total_count = user_accounts.count()
+    active_count = user_accounts.filter(status=TradingAccount.AccountStatus.ACTIVE).count()
+    challenge_count = user_accounts.filter(account_type=TradingAccount.AccountType.CHALLENGE).count()
+    funded_count = user_accounts.filter(
+        Q(account_type=TradingAccount.AccountType.FUNDED) | Q(status=TradingAccount.AccountStatus.FUNDED)
+    ).distinct().count()
+    breached_count = user_accounts.filter(status=TradingAccount.AccountStatus.BREACHED).count()
+    archived_count = user_accounts.filter(status=TradingAccount.AccountStatus.ARCHIVED).count()
+
+    status_filter = request.GET.get("status", "").strip()
+    type_filter = request.GET.get("type", "").strip()
+    broker_filter = request.GET.get("broker", "").strip()
+    query = request.GET.get("q", "").strip()
+
+    accounts = user_accounts
+    if status_filter:
+        accounts = accounts.filter(status=status_filter)
+    elif not request.GET.get("show_archived"):
+        accounts = accounts.exclude(status=TradingAccount.AccountStatus.ARCHIVED)
+
+    if type_filter:
+        accounts = accounts.filter(account_type=type_filter)
+    if broker_filter:
+        accounts = accounts.filter(broker__icontains=broker_filter)
+    if query:
+        accounts = accounts.filter(
+            Q(nickname__icontains=query)
+            | Q(account_number__icontains=query)
+            | Q(broker__icontains=query)
+            | Q(server__icontains=query)
+        )
+
+    accounts = accounts.annotate(
+        trade_count=Count("trades", distinct=True),
+        event_count=Count("events", distinct=True),
+    )
+
+    form = TradingAccountForm(user=request.user)
+
+    context = {
+        "accounts": accounts,
+        "form": form,
+        "total_count": total_count,
+        "active_count": active_count,
+        "challenge_count": challenge_count,
+        "funded_count": funded_count,
+        "breached_count": breached_count,
+        "archived_count": archived_count,
+        "status_filter": status_filter,
+        "type_filter": type_filter,
+        "broker_filter": broker_filter,
+        "query": query,
+        "status_choices": TradingAccount.AccountStatus.choices,
+        "type_choices": TradingAccount.AccountType.choices,
+    }
+    return render(request, "trading/accounts.html", context)
+
+
+@login_required(login_url="/login")
+def create_account(request):
+    if request.method == "POST":
+        form = TradingAccountForm(request.POST, user=request.user)
+        if form.is_valid():
+            account = form.save(commit=False)
+            account.user = request.user
+            account.save()
+            messages.success(request, f"Trading Account '{account.display_name()}' created successfully.")
+            return redirect("accounts_list")
+        else:
+            messages.error(request, "Failed to create account. Please check the validation errors.")
+    return redirect("accounts_list")
+
+
+@login_required(login_url="/login")
+def edit_account(request, account_id):
+    account = get_object_or_404(TradingAccount, id=account_id, user=request.user)
+
+    if request.method == "POST":
+        form = TradingAccountForm(request.POST, instance=account, user=request.user)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Account '{account.display_name()}' updated successfully.")
+            return redirect("accounts_list")
+        else:
+            messages.error(request, "Failed to update account. Please correct the errors below.")
+    else:
+        form = TradingAccountForm(instance=account, user=request.user)
+
+    return render(request, "trading/edit_account.html", {"form": form, "account": account})
+
+
+@login_required(login_url="/login")
+@require_POST
+def archive_account(request, account_id):
+    account = get_object_or_404(TradingAccount, id=account_id, user=request.user)
+    account.archive()
+    messages.info(request, f"Account '{account.display_name()}' has been archived.")
+    return redirect("accounts_list")
+
+
+@login_required(login_url="/login")
+@require_POST
+def restore_account(request, account_id):
+    account = get_object_or_404(TradingAccount, id=account_id, user=request.user)
+    account.restore()
+    messages.success(request, f"Account '{account.display_name()}' has been restored to Active.")
+    return redirect("accounts_list")
+
+
+@login_required(login_url="/login")
+@require_POST
+def mark_account_breached(request, account_id):
+    account = get_object_or_404(TradingAccount, id=account_id, user=request.user)
+    account.mark_breached()
+    messages.warning(request, f"Account '{account.display_name()}' has been marked as Breached.")
+    return redirect("accounts_list")
+
+
+@login_required(login_url="/login")
+@require_POST
+def mark_account_passed(request, account_id):
+    account = get_object_or_404(TradingAccount, id=account_id, user=request.user)
+    account.mark_passed()
+    messages.success(request, f"Account '{account.display_name()}' has been marked as Passed!")
+    return redirect("accounts_list")
+
+
+@login_required(login_url="/login")
+@require_POST
+def mark_account_funded(request, account_id):
+    account = get_object_or_404(TradingAccount, id=account_id, user=request.user)
+    account.mark_funded()
+    messages.success(request, f"Account '{account.display_name()}' has been marked as Funded!")
+    return redirect("accounts_list")
+
+
+@login_required(login_url="/login")
+@require_POST
+def delete_account(request, account_id):
+    account = get_object_or_404(TradingAccount, id=account_id, user=request.user)
+    if not account.can_delete():
+        messages.error(
+            request,
+            f"Cannot delete account '{account.display_name()}' because it has associated trades or events. Archive it instead.",
+        )
+        return redirect("accounts_list")
+
+    account.delete()
+    messages.success(request, "Account deleted successfully.")
+    return redirect("accounts_list")

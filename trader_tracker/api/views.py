@@ -115,8 +115,9 @@ def upload_events(request):
         else:
             errors.append(serializer.errors)
 
-    if created and trades_created == 0:
-        trades_created = len(create_trades_from_events(request.user))
+    if created:
+        additional_trades = create_trades_from_events(request.user)
+        trades_created += len(additional_trades)
 
     return Response({
         "created": created,
@@ -124,3 +125,4 @@ def upload_events(request):
         "trades_created": trades_created,
         "errors": errors
     })
+

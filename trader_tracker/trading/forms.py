@@ -1,4 +1,5 @@
 from django import forms
+from django.db.models import Q
 
 from .models import JournalEntry, STRATEGY_OUTCOME_CHOICES, Tag, Trade, TradingAccount, UserProfile
 
@@ -14,25 +15,43 @@ class TradingAccountForm(forms.ModelForm):
     class Meta:
         model = TradingAccount
         fields = [
-            "account_number",
             "nickname",
+            "account_number",
+            "account_type",
+            "status",
             "broker",
             "server",
             "currency",
             "leverage",
             "initial_balance",
-            "is_active",
+            "started_at",
         ]
         widgets = {
+            "nickname": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "e.g. FTMO 100K / E8 Swing"}),
             "account_number": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "e.g. 1514016661"}),
-            "nickname": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "e.g. FTMO / E8 / Personal"}),
+            "account_type": forms.Select(attrs={"class": INPUT_CLASS}),
+            "status": forms.Select(attrs={"class": INPUT_CLASS}),
             "broker": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "e.g. FTMO / IC Markets"}),
             "server": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "e.g. FTMO-Demo"}),
             "currency": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "USD"}),
             "leverage": forms.NumberInput(attrs={"class": INPUT_CLASS, "step": "1"}),
             "initial_balance": forms.NumberInput(attrs={"class": INPUT_CLASS, "step": "0.01"}),
-            "is_active": forms.CheckboxInput(attrs={"class": "h-5 w-5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"}),
+            "started_at": forms.DateTimeInput(attrs={"type": "datetime-local", "class": INPUT_CLASS}),
         }
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user or (kwargs.get("instance").user if kwargs.get("instance") else None)
+        super().__init__(*args, **kwargs)
+
+    def clean_account_number(self):
+        account_number = self.cleaned_data.get("account_number", "").strip()
+        if self.user:
+            qs = TradingAccount.objects.filter(user=self.user, account_number=account_number)
+            if self.instance and self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise forms.ValidationError("You already have an account with this account number.")
+        return account_number
 
 
 class TradeForm(forms.ModelForm):
@@ -53,7 +72,10 @@ class TradeForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if user is not None:
             self.fields["tags"].queryset = Tag.objects.filter(user=user)
-            self.fields["account"].queryset = TradingAccount.objects.filter(user=user)
+            # ONLY ACTIVE accounts appear for new trade selection
+            self.fields["account"].queryset = TradingAccount.objects.filter(
+                user=user, status=TradingAccount.AccountStatus.ACTIVE
+            )
         else:
             self.fields["tags"].queryset = Tag.objects.none()
             self.fields["account"].queryset = TradingAccount.objects.none()
@@ -76,8 +98,15 @@ class EditTradeForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         user = user or getattr(self.instance, "user", None)
         if user is not None:
-            self.fields["account"].queryset = TradingAccount.objects.filter(user=user)
             self.fields["tags"].queryset = Tag.objects.filter(user=user)
+            # Active accounts plus current historical account if archived/breached
+            if self.instance and self.instance.pk and self.instance.account_id:
+                qs = TradingAccount.objects.filter(user=user).filter(
+                    Q(status=TradingAccount.AccountStatus.ACTIVE) | Q(id=self.instance.account_id)
+                )
+            else:
+                qs = TradingAccount.objects.filter(user=user, status=TradingAccount.AccountStatus.ACTIVE)
+            self.fields["account"].queryset = qs
 
     class Meta:
         model = Trade

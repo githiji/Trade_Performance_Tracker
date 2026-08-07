@@ -1,0 +1,104 @@
+{% extends "trading/base.html" %}
+
+{% block title %}Edit Account - {{ account.display_name }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-10 space-y-6">
+  
+  <div class="flex items-center justify-between">
+    <div>
+      <a href="{% url 'accounts_list' %}" class="inline-flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 font-semibold mb-2 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+        </svg>
+        Back to Trading Accounts
+      </a>
+      <h1 class="text-3xl font-extrabold text-white">Edit {{ account.display_name }}</h1>
+      <p class="text-sm text-gray-400 mt-1">Account Number: #{{ account.account_number }}</p>
+    </div>
+
+    <!-- Status Badge -->
+    <span class="px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider
+      {% if account.status == 'ACTIVE' %}bg-emerald-500/10 text-emerald-400 border border-emerald-500/30
+      {% elif account.status == 'PASSED' %}bg-cyan-500/10 text-cyan-400 border border-cyan-500/30
+      {% elif account.status == 'FUNDED' %}bg-purple-500/10 text-purple-400 border border-purple-500/30
+      {% elif account.status == 'BREACHED' %}bg-rose-500/10 text-rose-400 border border-rose-500/30
+      {% else %}bg-slate-500/10 text-slate-400 border border-slate-500/30{% endif %}">
+      {{ account.get_status_display }}
+    </span>
+  </div>
+
+  <div class="bg-gray-900/80 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl space-y-6">
+    <form method="post" class="space-y-6">
+      {% csrf_token %}
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Nickname (Display Name)</label>
+          {{ form.nickname }}
+          {% if form.nickname.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.nickname.errors.0 }}</p>{% endif %}
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Account Number / Login *</label>
+          {{ form.account_number }}
+          {% if form.account_number.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.account_number.errors.0 }}</p>{% endif %}
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Account Type *</label>
+          {{ form.account_type }}
+          {% if form.account_type.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.account_type.errors.0 }}</p>{% endif %}
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Account Status *</label>
+          {{ form.status }}
+          {% if form.status.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.status.errors.0 }}</p>{% endif %}
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Broker</label>
+          {{ form.broker }}
+          {% if form.broker.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.broker.errors.0 }}</p>{% endif %}
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Server</label>
+          {{ form.server }}
+          {% if form.server.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.server.errors.0 }}</p>{% endif %}
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Currency</label>
+          {{ form.currency }}
+          {% if form.currency.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.currency.errors.0 }}</p>{% endif %}
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Leverage (e.g. 100)</label>
+          {{ form.leverage }}
+          {% if form.leverage.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.leverage.errors.0 }}</p>{% endif %}
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Initial Balance</label>
+          {{ form.initial_balance }}
+          {% if form.initial_balance.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.initial_balance.errors.0 }}</p>{% endif %}
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Started At Date/Time</label>
+          {{ form.started_at }}
+          {% if form.started_at.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.started_at.errors.0 }}</p>{% endif %}
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between border-t border-white/10 pt-6">
+        <a href="{% url 'accounts_list' %}" class="px-5 py-2.5 rounded-xl bg-white/10 text-sm font-medium text-gray-300 hover:bg-white/20 transition">Cancel</a>
+        <button type="submit" class="px-6 py-2.5 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-500 shadow-lg shadow-indigo-500/20 transition">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

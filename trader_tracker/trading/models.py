@@ -1,5 +1,7 @@
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 
 
 class Tag(models.Model):
@@ -25,17 +27,63 @@ class Strategy(models.Model):
         return self.name
 
 
+class AccountType(models.TextChoices):
+    PERSONAL = "PERSONAL", "Personal"
+    CHALLENGE = "CHALLENGE", "Challenge"
+    FUNDED = "FUNDED", "Funded"
+    INSTANT = "INSTANT", "Instant Funding"
+    DEMO = "DEMO", "Demo"
+
+
+class AccountStatus(models.TextChoices):
+    ACTIVE = "ACTIVE", "Active"
+    PASSED = "PASSED", "Passed"
+    FUNDED = "FUNDED", "Funded"
+    BREACHED = "BREACHED", "Breached"
+    ARCHIVED = "ARCHIVED", "Archived"
+
+
 class TradingAccount(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="trading_accounts")
-    account_number = models.CharField(max_length=50)
-    broker = models.CharField(max_length=100, blank=True)
-    server = models.CharField(max_length=100, blank=True)
-    nickname = models.CharField(max_length=100, blank=True)
-    currency = models.CharField(max_length=10, blank=True)
-    leverage = models.DecimalField(max_digits=8, decimal_places=2, default=1)
-    initial_balance = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    is_active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
+    AccountType = AccountType
+    AccountStatus = AccountStatus
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="trading_accounts", verbose_name="User"
+    )
+    account_number = models.CharField(
+        max_length=50, verbose_name="Account Number", help_text="Unique account identifier or login ID"
+    )
+    broker = models.CharField(
+        max_length=100, blank=True, verbose_name="Broker", help_text="Broker name (e.g., FTMO, IC Markets)"
+    )
+    server = models.CharField(
+        max_length=100, blank=True, verbose_name="Server", help_text="Trading server (e.g., FTMO-Demo)"
+    )
+    nickname = models.CharField(
+        max_length=100, blank=True, verbose_name="Account Nickname", help_text="Friendly display name (e.g., FTMO 100K, Personal Scalping)"
+    )
+    currency = models.CharField(max_length=10, blank=True, default="USD", verbose_name="Currency")
+    leverage = models.DecimalField(max_digits=8, decimal_places=2, default=1, verbose_name="Leverage")
+    initial_balance = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="Initial Balance")
+    account_type = models.CharField(
+        max_length=20,
+        choices=AccountType.choices,
+        default=AccountType.PERSONAL,
+        verbose_name="Account Type",
+        help_text="Classification of trading account",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=AccountStatus.choices,
+        default=AccountStatus.ACTIVE,
+        verbose_name="Account Status",
+        help_text="Current lifecycle state of the account",
+    )
+    is_active = models.BooleanField(default=True, verbose_name="Is Active")
+    started_at = models.DateTimeField(null=True, blank=True, verbose_name="Started At", help_text="When trading or challenge began")
+    passed_at = models.DateTimeField(null=True, blank=True, verbose_name="Passed At", help_text="When evaluation was passed")
+    closed_at = models.DateTimeField(null=True, blank=True, verbose_name="Closed At", help_text="When account was closed or breached")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Created At")
 
     class Meta:
         constraints = [
@@ -44,10 +92,59 @@ class TradingAccount(models.Model):
                 name="unique_account_number_per_user",
             )
         ]
-        ordering = ["account_number"]
+        ordering = ["-is_active", "account_number"]
+
+    def display_name(self) -> str:
+        if self.nickname:
+            return self.nickname
+        return f"{self.get_account_type_display()} - {self.account_number}"
+
+    def can_delete(self) -> bool:
+        return not self.trades.exists() and not self.events.exists()
+
+    def mark_breached(self):
+        self.status = AccountStatus.BREACHED
+        self.is_active = False
+        if not self.closed_at:
+            self.closed_at = timezone.now()
+        self.save(update_fields=["status", "is_active", "closed_at"])
+
+    def mark_passed(self):
+        self.status = AccountStatus.PASSED
+        if not self.passed_at:
+            self.passed_at = timezone.now()
+        self.save(update_fields=["status", "passed_at"])
+
+    def mark_funded(self):
+        self.status = AccountStatus.FUNDED
+        self.account_type = AccountType.FUNDED
+        if not self.passed_at:
+            self.passed_at = timezone.now()
+        self.save(update_fields=["status", "account_type", "passed_at"])
+
+    def archive(self):
+        self.status = AccountStatus.ARCHIVED
+        self.is_active = False
+        self.save(update_fields=["status", "is_active"])
+
+    def restore(self):
+        self.status = AccountStatus.ACTIVE
+        self.is_active = True
+        self.save(update_fields=["status", "is_active"])
+
+    def delete(self, *args, **kwargs):
+        if not self.can_delete():
+            raise ValidationError(
+                "Cannot delete an account with associated trades or trade events. Archive it instead."
+            )
+        super().delete(*args, **kwargs)
+
+    def save(self, *args, **kwargs):
+        self.is_active = (self.status == AccountStatus.ACTIVE)
+        super().save(*args, **kwargs)
 
     def __str__(self):
-        return self.nickname or f"Account {self.account_number}"
+        return self.display_name()
 
 
 class Trade(models.Model):

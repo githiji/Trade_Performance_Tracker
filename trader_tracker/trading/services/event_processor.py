@@ -1,6 +1,6 @@
 from django.db import transaction
 
-from trading.models import TradeEvent
+from trading.models import Trade, TradeEvent
 from trading.services.account_service import TradingAccountService
 from trading.services.trade_builder import build_trade_from_events, event_role, events_match
 
@@ -26,6 +26,18 @@ def process_event(event):
     if role != "close":
         return None
 
+    existing_trade_uids = Trade.objects.filter(
+        user=event.user,
+        account=event.account,
+        unique_id__startswith="events:",
+    ).values_list("unique_id", flat=True)
+
+    used_open_event_ids = set()
+    for uid in existing_trade_uids:
+        parts = uid.split(":")
+        if len(parts) >= 4:
+            used_open_event_ids.add(parts[2])
+
     open_candidates = list(
         TradeEvent.objects.filter(
             user=event.user,
@@ -35,7 +47,12 @@ def process_event(event):
         ).order_by("event_time", "id")
     )
 
-    open_events = [e for e in open_candidates if event_role(e) in ("open", None) and e.id != event.id]
+    open_events = [
+        e for e in open_candidates
+        if event_role(e) in ("open", None)
+        and e.id != event.id
+        and str(e.event_id) not in used_open_event_ids
+    ]
     open_event = first_matching_open_event(open_events, event)
 
     if not open_event:
@@ -53,6 +70,17 @@ def create_trades_from_events(user):
         .order_by("event_time", "id")
     )
 
+    existing_trade_uids = Trade.objects.filter(
+        user=user,
+        unique_id__startswith="events:",
+    ).values_list("unique_id", flat=True)
+
+    used_open_event_ids = set()
+    for uid in existing_trade_uids:
+        parts = uid.split(":")
+        if len(parts) >= 4:
+            used_open_event_ids.add(parts[2])
+
     open_events = []
     created_trades = []
 
@@ -60,7 +88,8 @@ def create_trades_from_events(user):
         role = event_role(event)
 
         if role == "open" or role is None:
-            open_events.append(event)
+            if str(event.event_id) not in used_open_event_ids:
+                open_events.append(event)
             continue
 
         if role != "close":
@@ -76,6 +105,7 @@ def create_trades_from_events(user):
 
         if trade:
             created_trades.append(trade)
+            used_open_event_ids.add(str(open_event.event_id))
 
     return created_trades
 
@@ -89,3 +119,4 @@ def first_matching_open_event(open_events, close_event):
         ),
         None,
     )
+

@@ -478,3 +478,119 @@ class EditJournalEntryViewTests(TestCase):
         self.assertEqual(self.entry.auto_feedback, "Updated feedback")
         self.assertEqual(self.strategy.wins, 0)
         self.assertEqual(self.strategy.losses, 1)
+
+
+class SameSessionTradeTrackingTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="session-trader", password="testpass")
+        self.account = TradingAccount.objects.create(user=self.user, account_number="ACCT123")
+
+    def test_multiple_trades_in_same_session_event_processor(self):
+        # Trade 1 Open & Close
+        open1 = TradeEvent.objects.create(
+            user=self.user,
+            account=self.account,
+            event_id="op-1",
+            event="OPEN",
+            status="FILLED",
+            symbol="EURUSD",
+            side="BUY",
+            volume=Decimal("0.10"),
+            price=Decimal("1.1000"),
+            event_time=datetime(2026, 5, 3, 10, 0, tzinfo=dt_timezone.utc),
+        )
+        open2 = TradeEvent.objects.create(
+            user=self.user,
+            account=self.account,
+            event_id="op-2",
+            event="OPEN",
+            status="FILLED",
+            symbol="EURUSD",
+            side="BUY",
+            volume=Decimal("0.10"),
+            price=Decimal("1.1010"),
+            event_time=datetime(2026, 5, 3, 10, 5, tzinfo=dt_timezone.utc),
+        )
+        close1 = TradeEvent.objects.create(
+            user=self.user,
+            account=self.account,
+            event_id="cl-1",
+            event="CLOSE",
+            status="FILLED",
+            symbol="EURUSD",
+            side="SELL",
+            volume=Decimal("0.10"),
+            price=Decimal("1.1050"),
+            profit=Decimal("50.00"),
+            event_time=datetime(2026, 5, 3, 10, 10, tzinfo=dt_timezone.utc),
+        )
+        close2 = TradeEvent.objects.create(
+            user=self.user,
+            account=self.account,
+            event_id="cl-2",
+            event="CLOSE",
+            status="FILLED",
+            symbol="EURUSD",
+            side="SELL",
+            volume=Decimal("0.10"),
+            price=Decimal("1.1060"),
+            profit=Decimal("60.00"),
+            event_time=datetime(2026, 5, 3, 10, 15, tzinfo=dt_timezone.utc),
+        )
+
+        from trading.services.event_processor import process_event
+        trade1 = process_event(close1)
+        trade2 = process_event(close2)
+
+        self.assertIsNotNone(trade1)
+        self.assertIsNotNone(trade2)
+
+        trades = list(Trade.objects.filter(user=self.user, account=self.account).order_by("id"))
+        self.assertEqual(len(trades), 2)
+        self.assertEqual(trades[0].entry_price, Decimal("1.1000"))
+        self.assertEqual(trades[0].exit_price, Decimal("1.1050"))
+        self.assertEqual(trades[1].entry_price, Decimal("1.1010"))
+        self.assertEqual(trades[1].exit_price, Decimal("1.1060"))
+
+    def test_collect_trades_imports_account_and_same_session_trades(self):
+        self.client.force_login(self.user)
+        html_content = """
+        <table>
+            <tr>
+                <th>Ticket</th><th>Open Time</th><th>Type</th><th>Size</th>
+                <th>Item</th><th>Price</th><th>S / L</th><th>T / P</th>
+                <th>Close Time</th><th>Price</th><th>Commission</th><th>Taxes</th>
+                <th>Swap</th><th>Profit</th>
+            </tr>
+            <tr>
+                <td>1001</td><td>2026.05.01 09:00:00</td><td>buy</td>
+                <td>0.10</td><td>EURUSD</td><td>1.1000</td><td>0</td>
+                <td>0</td><td>2026.05.01 09:30:00</td><td>1.1050</td>
+                <td>0</td><td>0</td><td>0</td><td>50.00</td>
+            </tr>
+            <tr>
+                <td>1001</td><td>2026.05.01 09:00:00</td><td>buy</td>
+                <td>0.10</td><td>EURUSD</td><td>1.1000</td><td>0</td>
+                <td>0</td><td>2026.05.01 10:00:00</td><td>1.1080</td>
+                <td>0</td><td>0</td><td>0</td><td>80.00</td>
+            </tr>
+        </table>
+        """
+        from io import BytesIO
+        file_data = BytesIO(html_content.encode("utf-8"))
+        file_data.name = "report.html"
+
+        response = self.client.post(
+            reverse("collect_trades"),
+            {
+                "account": self.account.id,
+                "file": file_data,
+            },
+        )
+        self.assertRedirects(response, reverse("dashboard"))
+
+        imported_trades = list(Trade.objects.filter(user=self.user))
+        self.assertEqual(len(imported_trades), 2)
+        self.assertEqual(imported_trades[0].account, self.account)
+        self.assertEqual(imported_trades[1].account, self.account)
+
