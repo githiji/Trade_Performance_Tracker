@@ -2,12 +2,12 @@ import json
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
-
-from django.db.models import Count, Q, Sum
 
 from .forms import EditTradeForm, JournalEntryForm, StartingBalanceForm, TradeForm, TradingAccountForm
 from .models import JournalEntry, Strategy, Tag, Trade, TradingAccount, UserProfile
@@ -20,13 +20,71 @@ def _trade_model_has_field(field_name):
     return any(field.name == field_name for field in Trade._meta.fields)
 
 
-def _user_journal_form(user, account_id=None, *args, **kwargs):
+def _user_journal_form(user, *args, account_id=None, **kwargs):
     form = JournalEntryForm(*args, **kwargs)
     queryset = Trade.objects.filter(user=user)
     if account_id:
         queryset = queryset.filter(account_id=account_id)
     form.fields["trade"].queryset = queryset
     return form
+
+
+def _account_management_context(request, form=None):
+    user_accounts = TradingAccount.objects.filter(user=request.user)
+
+    status_filter = request.GET.get("status", "").strip()
+    type_filter = request.GET.get("type", "").strip()
+    broker_filter = request.GET.get("broker", "").strip()
+    active_filter = request.GET.get("active", "").strip()
+    query = request.GET.get("q", "").strip()
+
+    accounts = user_accounts
+    if status_filter:
+        accounts = accounts.filter(status=status_filter)
+    elif not request.GET.get("show_archived"):
+        accounts = accounts.exclude(status=TradingAccount.AccountStatus.ARCHIVED)
+
+    if type_filter:
+        accounts = accounts.filter(account_type=type_filter)
+    if broker_filter:
+        accounts = accounts.filter(broker__icontains=broker_filter)
+    if active_filter == "active":
+        accounts = accounts.filter(is_active=True)
+    elif active_filter == "inactive":
+        accounts = accounts.filter(is_active=False)
+    if query:
+        accounts = accounts.filter(
+            Q(nickname__icontains=query)
+            | Q(account_number__icontains=query)
+            | Q(broker__icontains=query)
+            | Q(server__icontains=query)
+        )
+
+    accounts = accounts.annotate(
+        trade_count=Count("trades", distinct=True),
+        event_count=Count("events", distinct=True),
+    )
+
+    return {
+        "accounts": accounts,
+        "form": form or TradingAccountForm(user=request.user),
+        "total_count": user_accounts.count(),
+        "active_count": user_accounts.filter(is_active=True).count(),
+        "inactive_count": user_accounts.filter(is_active=False).count(),
+        "challenge_count": user_accounts.filter(account_type=TradingAccount.AccountType.CHALLENGE).count(),
+        "funded_count": user_accounts.filter(
+            Q(account_type=TradingAccount.AccountType.FUNDED) | Q(status=TradingAccount.AccountStatus.FUNDED)
+        ).distinct().count(),
+        "breached_count": user_accounts.filter(status=TradingAccount.AccountStatus.BREACHED).count(),
+        "archived_count": user_accounts.filter(status=TradingAccount.AccountStatus.ARCHIVED).count(),
+        "status_filter": status_filter,
+        "type_filter": type_filter,
+        "broker_filter": broker_filter,
+        "active_filter": active_filter,
+        "query": query,
+        "status_choices": TradingAccount.AccountStatus.choices,
+        "type_choices": TradingAccount.AccountType.choices,
+    }
 
 
 def home(request):
@@ -234,7 +292,12 @@ def journal(request):
         selected_account = TradingAccount.objects.filter(user=request.user, id=account_id).first()
 
     if request.method == "POST":
-        form = _user_journal_form(request.user, request.POST, request.FILES, account_id=selected_account.id if selected_account else None)
+        form = _user_journal_form(
+            request.user,
+            request.POST,
+            request.FILES,
+            account_id=selected_account.id if selected_account else None,
+        )
         if form.is_valid():
             followed = form.cleaned_data.get("followed_strategy")
             outcome = form.cleaned_data.get("strategy_outcome")
@@ -364,78 +427,21 @@ def edit_trade(request, trade_id):
     trade = get_object_or_404(Trade, id=trade_id, user=request.user)
 
     if request.method == "POST":
-        form = EditTradeForm(request.POST, request.FILES, instance=trade)
+        form = EditTradeForm(request.POST, request.FILES, instance=trade, user=request.user)
         if form.is_valid():
             form.save()
             messages.success(request, "Trade updated successfully.")
             return redirect("dashboard")
         messages.error(request, "Please correct the errors below.")
     else:
-        form = EditTradeForm(instance=trade)
+        form = EditTradeForm(instance=trade, user=request.user)
 
     return render(request, "trading/edit_trade.html", {"form": form, "trade": trade})
 
 
 @login_required(login_url="/login")
 def accounts_list(request):
-    user_accounts = TradingAccount.objects.filter(user=request.user)
-
-    total_count = user_accounts.count()
-    active_count = user_accounts.filter(status=TradingAccount.AccountStatus.ACTIVE).count()
-    challenge_count = user_accounts.filter(account_type=TradingAccount.AccountType.CHALLENGE).count()
-    funded_count = user_accounts.filter(
-        Q(account_type=TradingAccount.AccountType.FUNDED) | Q(status=TradingAccount.AccountStatus.FUNDED)
-    ).distinct().count()
-    breached_count = user_accounts.filter(status=TradingAccount.AccountStatus.BREACHED).count()
-    archived_count = user_accounts.filter(status=TradingAccount.AccountStatus.ARCHIVED).count()
-
-    status_filter = request.GET.get("status", "").strip()
-    type_filter = request.GET.get("type", "").strip()
-    broker_filter = request.GET.get("broker", "").strip()
-    query = request.GET.get("q", "").strip()
-
-    accounts = user_accounts
-    if status_filter:
-        accounts = accounts.filter(status=status_filter)
-    elif not request.GET.get("show_archived"):
-        accounts = accounts.exclude(status=TradingAccount.AccountStatus.ARCHIVED)
-
-    if type_filter:
-        accounts = accounts.filter(account_type=type_filter)
-    if broker_filter:
-        accounts = accounts.filter(broker__icontains=broker_filter)
-    if query:
-        accounts = accounts.filter(
-            Q(nickname__icontains=query)
-            | Q(account_number__icontains=query)
-            | Q(broker__icontains=query)
-            | Q(server__icontains=query)
-        )
-
-    accounts = accounts.annotate(
-        trade_count=Count("trades", distinct=True),
-        event_count=Count("events", distinct=True),
-    )
-
-    form = TradingAccountForm(user=request.user)
-
-    context = {
-        "accounts": accounts,
-        "form": form,
-        "total_count": total_count,
-        "active_count": active_count,
-        "challenge_count": challenge_count,
-        "funded_count": funded_count,
-        "breached_count": breached_count,
-        "archived_count": archived_count,
-        "status_filter": status_filter,
-        "type_filter": type_filter,
-        "broker_filter": broker_filter,
-        "query": query,
-        "status_choices": TradingAccount.AccountStatus.choices,
-        "type_choices": TradingAccount.AccountType.choices,
-    }
-    return render(request, "trading/accounts.html", context)
+    return render(request, "trading/accounts.html", _account_management_context(request))
 
 
 @login_required(login_url="/login")
@@ -450,6 +456,12 @@ def create_account(request):
             return redirect("accounts_list")
         else:
             messages.error(request, "Failed to create account. Please check the validation errors.")
+            return render(
+                request,
+                "trading/accounts.html",
+                _account_management_context(request, form=form),
+                status=400,
+            )
     return redirect("accounts_list")
 
 
@@ -527,6 +539,10 @@ def delete_account(request, account_id):
         )
         return redirect("accounts_list")
 
-    account.delete()
-    messages.success(request, "Account deleted successfully.")
+    try:
+        account.delete()
+    except ValidationError as error:
+        messages.error(request, "; ".join(error.messages))
+    else:
+        messages.success(request, "Account deleted successfully.")
     return redirect("accounts_list")

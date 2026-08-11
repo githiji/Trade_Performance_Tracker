@@ -46,6 +46,11 @@ class AccountStatus(models.TextChoices):
 class TradingAccount(models.Model):
     AccountType = AccountType
     AccountStatus = AccountStatus
+    ACTIVE_STATUSES = (
+        AccountStatus.ACTIVE,
+        AccountStatus.PASSED,
+        AccountStatus.FUNDED,
+    )
 
     user = models.ForeignKey(
         User, on_delete=models.CASCADE, related_name="trading_accounts", verbose_name="User"
@@ -93,44 +98,84 @@ class TradingAccount(models.Model):
             )
         ]
         ordering = ["-is_active", "account_number"]
+        verbose_name = "Trading Account"
+        verbose_name_plural = "Trading Accounts"
 
     def display_name(self) -> str:
         if self.nickname:
             return self.nickname
-        return f"{self.get_account_type_display()} - {self.account_number}"
+        return self.account_number
 
     def can_delete(self) -> bool:
         return not self.trades.exists() and not self.events.exists()
 
-    def mark_breached(self):
+    def is_available_for_new_trades(self) -> bool:
+        return self.status == AccountStatus.ACTIVE
+
+    def mark_breached(self) -> None:
         self.status = AccountStatus.BREACHED
         self.is_active = False
         if not self.closed_at:
             self.closed_at = timezone.now()
         self.save(update_fields=["status", "is_active", "closed_at"])
 
-    def mark_passed(self):
+    def mark_passed(self) -> None:
         self.status = AccountStatus.PASSED
         if not self.passed_at:
             self.passed_at = timezone.now()
-        self.save(update_fields=["status", "passed_at"])
+        self.save(update_fields=["status", "is_active", "passed_at"])
 
-    def mark_funded(self):
+    def mark_funded(self) -> None:
         self.status = AccountStatus.FUNDED
         self.account_type = AccountType.FUNDED
         if not self.passed_at:
             self.passed_at = timezone.now()
-        self.save(update_fields=["status", "account_type", "passed_at"])
+        self.save(update_fields=["status", "account_type", "is_active", "passed_at"])
 
-    def archive(self):
+    def archive(self) -> None:
         self.status = AccountStatus.ARCHIVED
         self.is_active = False
-        self.save(update_fields=["status", "is_active"])
+        if not self.closed_at:
+            self.closed_at = timezone.now()
+        self.save(update_fields=["status", "is_active", "closed_at"])
 
-    def restore(self):
+    def restore(self) -> None:
         self.status = AccountStatus.ACTIVE
         self.is_active = True
-        self.save(update_fields=["status", "is_active"])
+        self.closed_at = None
+        self.save(update_fields=["status", "is_active", "closed_at"])
+
+    def clean(self) -> None:
+        super().clean()
+        errors = {}
+
+        self.account_number = (self.account_number or "").strip()
+        self.nickname = (self.nickname or "").strip()
+        self.broker = (self.broker or "").strip()
+        self.server = (self.server or "").strip()
+        self.currency = (self.currency or "USD").strip().upper()
+
+        if not self.account_number:
+            errors["account_number"] = "Account number is required."
+
+        if self.user_id and self.account_number:
+            duplicate_accounts = TradingAccount.objects.filter(
+                user_id=self.user_id,
+                account_number=self.account_number,
+            )
+            if self.pk:
+                duplicate_accounts = duplicate_accounts.exclude(pk=self.pk)
+            if duplicate_accounts.exists():
+                errors["account_number"] = "Account number must be unique per user."
+
+        if self.status == AccountStatus.PASSED and not self.passed_at:
+            self.passed_at = timezone.now()
+
+        if self.status in (AccountStatus.BREACHED, AccountStatus.ARCHIVED) and not self.closed_at:
+            self.closed_at = timezone.now()
+
+        if errors:
+            raise ValidationError(errors)
 
     def delete(self, *args, **kwargs):
         if not self.can_delete():
@@ -140,7 +185,8 @@ class TradingAccount(models.Model):
         super().delete(*args, **kwargs)
 
     def save(self, *args, **kwargs):
-        self.is_active = (self.status == AccountStatus.ACTIVE)
+        self.full_clean()
+        self.is_active = self.status in self.ACTIVE_STATUSES
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -299,5 +345,4 @@ class TradeEvent(models.Model):
                 name="unique_event_per_user_account",
             )
         ]
-
 

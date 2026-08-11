@@ -48,6 +48,18 @@
 
         <div>
           <label class="block text-sm font-semibold text-gray-800 dark:text-gray-100 mb-2">
+            {{ form.account.label }}
+          </label>
+          {{ form.account }}
+          {% if form.account.errors %}
+            <div class="text-red-600 dark:text-red-400 text-sm">
+              {{ form.account.errors }}
+            </div>
+          {% endif %}
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-gray-800 dark:text-gray-100 mb-2">
             Notes
           </label>
           {{ form.notes }}

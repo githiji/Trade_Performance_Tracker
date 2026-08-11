@@ -3,9 +3,11 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
+from trading.forms import TradeForm
 from trading.my_funcs import readfile
 from trading.models import JournalEntry, Strategy, Trade, TradeEvent, TradingAccount
 from trading.services.account_service import TradingAccountService
@@ -289,10 +291,11 @@ class TradeEventProcessorTests(TestCase):
         self.assertEqual(account.nickname, "Account 1514016661")
 
     def test_create_trade_from_open_and_close_events(self):
+        account, _ = TradingAccountService.get_or_create_for_user(self.user, "123456")
         open_event = TradeEvent.objects.create(
             user=self.user,
             event_id="open-1",
-            account="123456",
+            account=account,
             event="OPEN",
             status="FILLED",
             symbol="EURUSD",
@@ -305,7 +308,7 @@ class TradeEventProcessorTests(TestCase):
         close_event = TradeEvent.objects.create(
             user=self.user,
             event_id="close-1",
-            account="123456",
+            account=account,
             event="CLOSE",
             status="FILLED",
             symbol="EURUSD",
@@ -330,10 +333,11 @@ class TradeEventProcessorTests(TestCase):
         self.assertEqual(trade.profit_loss, Decimal("50.25"))
 
     def test_create_trades_from_events_is_idempotent(self):
+        account, _ = TradingAccountService.get_or_create_for_user(self.user, "123456")
         TradeEvent.objects.create(
             user=self.user,
             event_id="open-2",
-            account="123456",
+            account=account,
             event="OPEN",
             status="FILLED",
             symbol="GBPUSD",
@@ -346,7 +350,7 @@ class TradeEventProcessorTests(TestCase):
         TradeEvent.objects.create(
             user=self.user,
             event_id="close-2",
-            account="123456",
+            account=account,
             event="CLOSE",
             status="FILLED",
             symbol="GBPUSD",
@@ -581,7 +585,7 @@ class SameSessionTradeTrackingTests(TestCase):
         file_data.name = "report.html"
 
         response = self.client.post(
-            reverse("collect_trades"),
+            reverse("add"),
             {
                 "account": self.account.id,
                 "file": file_data,
@@ -593,4 +597,132 @@ class SameSessionTradeTrackingTests(TestCase):
         self.assertEqual(len(imported_trades), 2)
         self.assertEqual(imported_trades[0].account, self.account)
         self.assertEqual(imported_trades[1].account, self.account)
+
+
+class TradingAccountLifecycleTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="account-trader", password="testpass")
+
+    def test_account_defaults_and_normalization_preserve_compatibility(self):
+        account = TradingAccount.objects.create(
+            user=self.user,
+            nickname="  FTMO 100K  ",
+            account_number="  1514016661  ",
+            currency="usd",
+        )
+
+        self.assertEqual(account.nickname, "FTMO 100K")
+        self.assertEqual(account.account_number, "1514016661")
+        self.assertEqual(account.currency, "USD")
+        self.assertEqual(account.account_type, TradingAccount.AccountType.PERSONAL)
+        self.assertEqual(account.status, TradingAccount.AccountStatus.ACTIVE)
+        self.assertTrue(account.is_active)
+        self.assertEqual(account.display_name(), "FTMO 100K")
+
+    def test_account_number_is_unique_per_user(self):
+        TradingAccount.objects.create(user=self.user, account_number="ACCT-1")
+
+        with self.assertRaises(ValidationError):
+            TradingAccount.objects.create(user=self.user, account_number="ACCT-1")
+
+    def test_archive_restore_breach_and_funding_lifecycle_methods(self):
+        account = TradingAccount.objects.create(user=self.user, account_number="ACCT-2")
+
+        account.mark_funded()
+        account.refresh_from_db()
+        self.assertEqual(account.status, TradingAccount.AccountStatus.FUNDED)
+        self.assertEqual(account.account_type, TradingAccount.AccountType.FUNDED)
+        self.assertTrue(account.is_active)
+        self.assertIsNotNone(account.passed_at)
+
+        account.archive()
+        account.refresh_from_db()
+        self.assertEqual(account.status, TradingAccount.AccountStatus.ARCHIVED)
+        self.assertFalse(account.is_active)
+        self.assertIsNotNone(account.closed_at)
+
+        account.restore()
+        account.refresh_from_db()
+        self.assertEqual(account.status, TradingAccount.AccountStatus.ACTIVE)
+        self.assertTrue(account.is_active)
+        self.assertIsNone(account.closed_at)
+
+        account.mark_breached()
+        account.refresh_from_db()
+        self.assertEqual(account.status, TradingAccount.AccountStatus.BREACHED)
+        self.assertFalse(account.is_active)
+
+    def test_trade_form_only_lists_active_status_accounts(self):
+        active = TradingAccount.objects.create(user=self.user, account_number="ACTIVE")
+        breached = TradingAccount.objects.create(user=self.user, account_number="BREACHED")
+        funded = TradingAccount.objects.create(user=self.user, account_number="FUNDED")
+        breached.mark_breached()
+        funded.mark_funded()
+
+        form = TradeForm(user=self.user)
+
+        self.assertIn(active, form.fields["account"].queryset)
+        self.assertNotIn(breached, form.fields["account"].queryset)
+        self.assertNotIn(funded, form.fields["account"].queryset)
+
+    def test_delete_is_blocked_when_account_has_trade_or_event_history(self):
+        account = TradingAccount.objects.create(user=self.user, account_number="LOCKED")
+        Trade.objects.create(
+            unique_id="locked-trade",
+            user=self.user,
+            account=account,
+            date=date(2026, 5, 3),
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.10"),
+            exit_price=Decimal("1.20"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("25.00"),
+        )
+
+        self.assertFalse(account.can_delete())
+        with self.assertRaises(ValidationError):
+            account.delete()
+
+        account.archive()
+        account.refresh_from_db()
+        self.assertEqual(account.status, TradingAccount.AccountStatus.ARCHIVED)
+
+    def test_delete_is_allowed_without_trade_or_event_history(self):
+        account = TradingAccount.objects.create(user=self.user, account_number="EMPTY")
+        account_id = account.id
+
+        account.delete()
+
+        self.assertFalse(TradingAccount.objects.filter(id=account_id).exists())
+
+
+class TradingAccountViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="account-view-trader", password="testpass")
+        self.client.force_login(self.user)
+
+    def test_accounts_list_filters_by_broker_and_active_state(self):
+        active = TradingAccount.objects.create(
+            user=self.user,
+            account_number="FTMO-1",
+            broker="FTMO",
+        )
+        archived = TradingAccount.objects.create(
+            user=self.user,
+            account_number="E8-1",
+            broker="E8",
+        )
+        archived.archive()
+
+        broker_response = self.client.get(reverse("accounts_list"), {"broker": "FTMO"})
+        self.assertContains(broker_response, active.account_number)
+        self.assertNotContains(broker_response, archived.account_number)
+
+        inactive_response = self.client.get(
+            reverse("accounts_list"),
+            {"active": "inactive", "show_archived": "1"},
+        )
+        self.assertContains(inactive_response, archived.account_number)
+        self.assertNotContains(inactive_response, active.account_number)
 

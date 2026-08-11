@@ -81,6 +81,14 @@
         {% endfor %}
       </select>
 
+      <input type="text" name="broker" value="{{ broker_filter }}" placeholder="Broker" class="rounded-xl bg-gray-950/80 border border-white/10 px-3 py-2 text-sm text-white placeholder-gray-500 focus:border-indigo-500 focus:outline-none">
+
+      <select name="active" onchange="this.form.submit()" class="rounded-xl bg-gray-950/80 border border-white/10 px-3 py-2 text-sm text-gray-300 focus:border-indigo-500 focus:outline-none">
+        <option value="">Active + Inactive</option>
+        <option value="active" {% if active_filter == "active" %}selected{% endif %}>Active</option>
+        <option value="inactive" {% if active_filter == "inactive" %}selected{% endif %}>Inactive</option>
+      </select>
+
       <!-- Show Archived Toggle -->
       <label class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer">
         <input type="checkbox" name="show_archived" value="1" onchange="this.form.submit()" {% if request.GET.show_archived %}checked{% endif %} class="h-4 w-4 rounded border-gray-700 bg-gray-950 text-indigo-600 focus:ring-indigo-500">
@@ -88,14 +96,14 @@
       </label>
 
       <button type="submit" class="px-4 py-2 rounded-xl bg-white/10 text-sm font-medium text-white hover:bg-white/20 transition">Filter</button>
-      {% if status_filter or type_filter or broker_filter or query or request.GET.show_archived %}
+      {% if status_filter or type_filter or broker_filter or active_filter or query or request.GET.show_archived %}
         <a href="{% url 'accounts_list' %}" class="px-3 py-2 rounded-xl text-sm font-medium text-gray-400 hover:text-white transition">Clear</a>
       {% endif %}
     </form>
   </div>
 
   <!-- CREATE ACCOUNT MODAL / CARD -->
-  <div id="add-account-card" class="hidden bg-gray-900/90 backdrop-blur-xl border border-indigo-500/30 rounded-3xl p-6 shadow-2xl space-y-6">
+  <div id="add-account-card" class="{% if not form.errors %}hidden {% endif %}bg-gray-900/90 backdrop-blur-xl border border-indigo-500/30 rounded-3xl p-6 shadow-2xl space-y-6">
     <div class="flex items-center justify-between border-b border-white/10 pb-4">
       <h2 class="text-xl font-bold text-white flex items-center gap-2">
         <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -112,50 +120,64 @@
 
     <form method="post" action="{% url 'create_account' %}" class="grid grid-cols-1 md:grid-cols-3 gap-4">
       {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="md:col-span-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+          {{ form.non_field_errors }}
+        </div>
+      {% endif %}
       
       <div>
         <label class="block text-xs font-medium text-gray-400 mb-1">Nickname (Display Name)</label>
         {{ form.nickname }}
+        {% if form.nickname.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.nickname.errors.0 }}</p>{% endif %}
       </div>
 
       <div>
         <label class="block text-xs font-medium text-gray-400 mb-1">Account Number / Login *</label>
         {{ form.account_number }}
+        {% if form.account_number.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.account_number.errors.0 }}</p>{% endif %}
       </div>
 
       <div>
         <label class="block text-xs font-medium text-gray-400 mb-1">Account Type *</label>
         {{ form.account_type }}
+        {% if form.account_type.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.account_type.errors.0 }}</p>{% endif %}
       </div>
 
       <div>
         <label class="block text-xs font-medium text-gray-400 mb-1">Status *</label>
         {{ form.status }}
+        {% if form.status.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.status.errors.0 }}</p>{% endif %}
       </div>
 
       <div>
         <label class="block text-xs font-medium text-gray-400 mb-1">Broker</label>
         {{ form.broker }}
+        {% if form.broker.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.broker.errors.0 }}</p>{% endif %}
       </div>
 
       <div>
         <label class="block text-xs font-medium text-gray-400 mb-1">Server</label>
         {{ form.server }}
+        {% if form.server.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.server.errors.0 }}</p>{% endif %}
       </div>
 
       <div>
         <label class="block text-xs font-medium text-gray-400 mb-1">Currency</label>
         {{ form.currency }}
+        {% if form.currency.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.currency.errors.0 }}</p>{% endif %}
       </div>
 
       <div>
         <label class="block text-xs font-medium text-gray-400 mb-1">Leverage (e.g. 100)</label>
         {{ form.leverage }}
+        {% if form.leverage.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.leverage.errors.0 }}</p>{% endif %}
       </div>
 
       <div>
         <label class="block text-xs font-medium text-gray-400 mb-1">Initial Balance</label>
         {{ form.initial_balance }}
+        {% if form.initial_balance.errors %}<p class="text-xs text-rose-400 mt-1">{{ form.initial_balance.errors.0 }}</p>{% endif %}
       </div>
 
       <div class="md:col-span-3 flex justify-end gap-3 border-t border-white/10 pt-4 mt-2">
@@ -234,6 +256,10 @@
               <div>
                 <span class="text-xs text-gray-400 block">Events Synced</span>
                 <span class="text-indigo-400 font-bold">{{ account.event_count }}</span>
+              </div>
+              <div class="col-span-2">
+                <span class="text-xs text-gray-400 block">Created</span>
+                <span class="text-white font-medium">{{ account.created_at|date:"M j, Y" }}</span>
               </div>
             </div>
           </div>

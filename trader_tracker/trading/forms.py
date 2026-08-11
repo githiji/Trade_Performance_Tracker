@@ -53,6 +53,9 @@ class TradingAccountForm(forms.ModelForm):
                 raise forms.ValidationError("You already have an account with this account number.")
         return account_number
 
+    def clean_currency(self):
+        return (self.cleaned_data.get("currency") or "USD").strip().upper()
+
 
 class TradeForm(forms.ModelForm):
     file = forms.FileField(required=False, label="Trade History File (MT4 or MT5 HTML)")
@@ -75,7 +78,7 @@ class TradeForm(forms.ModelForm):
             # ONLY ACTIVE accounts appear for new trade selection
             self.fields["account"].queryset = TradingAccount.objects.filter(
                 user=user, status=TradingAccount.AccountStatus.ACTIVE
-            )
+            ).order_by("account_number")
         else:
             self.fields["tags"].queryset = Tag.objects.none()
             self.fields["account"].queryset = TradingAccount.objects.none()
@@ -106,7 +109,7 @@ class EditTradeForm(forms.ModelForm):
                 )
             else:
                 qs = TradingAccount.objects.filter(user=user, status=TradingAccount.AccountStatus.ACTIVE)
-            self.fields["account"].queryset = qs
+            self.fields["account"].queryset = qs.order_by("account_number")
 
     class Meta:
         model = Trade

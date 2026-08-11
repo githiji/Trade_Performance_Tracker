@@ -2,11 +2,22 @@ from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework import status as drf_status
 from django.contrib.auth import authenticate
+from django.core.exceptions import ValidationError
+from django.db.models import Count
+from django.shortcuts import get_object_or_404
 from .serializers import TradeEventSerializer, TradingAccountSerializer
 from trading.models import TradeEvent, TradingAccount
 from trading.services.account_service import TradingAccountService
 from trading.services.event_processor import create_trades_from_events, process_event
+
+
+def _accounts_queryset(user):
+    return TradingAccount.objects.filter(user=user).annotate(
+        trade_count=Count("trades", distinct=True),
+        event_count=Count("events", distinct=True),
+    )
 
 
 @api_view(["POST"])
@@ -41,12 +52,111 @@ def me(request):
     })
 
 
-@api_view(["GET"])
+@api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def list_accounts(request):
-    accounts = TradingAccount.objects.filter(user=request.user).order_by("account_number")
-    serializer = TradingAccountSerializer(accounts, many=True)
+    if request.method == "POST":
+        serializer = TradingAccountSerializer(data=request.data, context={"request": request})
+        if serializer.is_valid():
+            account = serializer.save()
+            return Response(
+                TradingAccountSerializer(account, context={"request": request}).data,
+                status=drf_status.HTTP_201_CREATED,
+            )
+        return Response(serializer.errors, status=drf_status.HTTP_400_BAD_REQUEST)
+
+    accounts = _accounts_queryset(request.user)
+    status_filter = request.query_params.get("status")
+    account_type = request.query_params.get("account_type")
+    broker = request.query_params.get("broker")
+    active = request.query_params.get("active")
+
+    if status_filter:
+        accounts = accounts.filter(status=status_filter)
+    if account_type:
+        accounts = accounts.filter(account_type=account_type)
+    if broker:
+        accounts = accounts.filter(broker__icontains=broker)
+    if active in ("true", "1"):
+        accounts = accounts.filter(is_active=True)
+    elif active in ("false", "0"):
+        accounts = accounts.filter(is_active=False)
+
+    serializer = TradingAccountSerializer(accounts.order_by("account_number"), many=True, context={"request": request})
     return Response(serializer.data)
+
+
+@api_view(["GET", "PATCH", "PUT", "DELETE"])
+@permission_classes([IsAuthenticated])
+def account_detail(request, account_id):
+    account = get_object_or_404(_accounts_queryset(request.user), id=account_id)
+
+    if request.method == "GET":
+        serializer = TradingAccountSerializer(account, context={"request": request})
+        return Response(serializer.data)
+
+    if request.method in ("PATCH", "PUT"):
+        serializer = TradingAccountSerializer(
+            account,
+            data=request.data,
+            partial=request.method == "PATCH",
+            context={"request": request},
+        )
+        if serializer.is_valid():
+            account = serializer.save()
+            return Response(TradingAccountSerializer(account, context={"request": request}).data)
+        return Response(serializer.errors, status=drf_status.HTTP_400_BAD_REQUEST)
+
+    if not account.can_delete():
+        return Response(
+            {"detail": "Cannot delete an account with associated trades or trade events. Archive it instead."},
+            status=drf_status.HTTP_400_BAD_REQUEST,
+        )
+    try:
+        account.delete()
+    except ValidationError as error:
+        return Response({"detail": "; ".join(error.messages)}, status=drf_status.HTTP_400_BAD_REQUEST)
+    return Response(status=drf_status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def archive_account(request, account_id):
+    account = get_object_or_404(TradingAccount, user=request.user, id=account_id)
+    account.archive()
+    return Response(TradingAccountSerializer(account, context={"request": request}).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def restore_account(request, account_id):
+    account = get_object_or_404(TradingAccount, user=request.user, id=account_id)
+    account.restore()
+    return Response(TradingAccountSerializer(account, context={"request": request}).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def mark_account_breached(request, account_id):
+    account = get_object_or_404(TradingAccount, user=request.user, id=account_id)
+    account.mark_breached()
+    return Response(TradingAccountSerializer(account, context={"request": request}).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def mark_account_passed(request, account_id):
+    account = get_object_or_404(TradingAccount, user=request.user, id=account_id)
+    account.mark_passed()
+    return Response(TradingAccountSerializer(account, context={"request": request}).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def mark_account_funded(request, account_id):
+    account = get_object_or_404(TradingAccount, user=request.user, id=account_id)
+    account.mark_funded()
+    return Response(TradingAccountSerializer(account, context={"request": request}).data)
 
 
 @api_view(["POST"])
@@ -125,4 +235,3 @@ def upload_events(request):
         "trades_created": trades_created,
         "errors": errors
     })
-
