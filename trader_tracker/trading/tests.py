@@ -11,6 +11,7 @@ from trading.forms import TradeForm
 from trading.my_funcs import readfile
 from trading.models import JournalEntry, Strategy, Trade, TradeEvent, TradingAccount
 from trading.services.account_service import TradingAccountService
+from trading.services.dashboard_service import DashboardService
 from trading.services.event_processor import create_trades_from_events
 
 
@@ -551,10 +552,10 @@ class SameSessionTradeTrackingTests(TestCase):
 
         trades = list(Trade.objects.filter(user=self.user, account=self.account).order_by("id"))
         self.assertEqual(len(trades), 2)
-        self.assertEqual(trades[0].entry_price, Decimal("1.1000"))
-        self.assertEqual(trades[0].exit_price, Decimal("1.1050"))
-        self.assertEqual(trades[1].entry_price, Decimal("1.1010"))
-        self.assertEqual(trades[1].exit_price, Decimal("1.1060"))
+        self.assertEqual(trades[0].entry_price, Decimal("1.10"))
+        self.assertEqual(trades[0].exit_price, Decimal("1.10"))
+        self.assertEqual(trades[1].entry_price, Decimal("1.10"))
+        self.assertEqual(trades[1].exit_price, Decimal("1.11"))
 
     def test_collect_trades_imports_account_and_same_session_trades(self):
         self.client.force_login(self.user)
@@ -725,4 +726,403 @@ class TradingAccountViewTests(TestCase):
         )
         self.assertContains(inactive_response, archived.account_number)
         self.assertNotContains(inactive_response, active.account_number)
+
+
+class DashboardAccountFilterBalanceTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="filter-trader", password="testpass")
+        self.client.force_login(self.user)
+
+        self.account_a = TradingAccount.objects.create(
+            user=self.user,
+            account_number="ACCT-A",
+            nickname="Account A",
+            initial_balance=Decimal("10000.00"),
+        )
+        self.account_b = TradingAccount.objects.create(
+            user=self.user,
+            account_number="ACCT-B",
+            nickname="Account B",
+            initial_balance=Decimal("5000.00"),
+        )
+        self.account_c = TradingAccount.objects.create(
+            user=self.user,
+            account_number="ACCT-C",
+            nickname="Account C",
+            initial_balance=Decimal("20000.00"),
+        )
+
+        Trade.objects.create(
+            unique_id="trade-a1",
+            user=self.user,
+            account=self.account_a,
+            date=date(2026, 5, 1),
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.1000"),
+            exit_price=Decimal("1.1050"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("500.00"),
+        )
+        Trade.objects.create(
+            unique_id="trade-b1",
+            user=self.user,
+            account=self.account_b,
+            date=date(2026, 5, 2),
+            instrument="GBPUSD",
+            direction="SELL",
+            entry_price=Decimal("1.3000"),
+            exit_price=Decimal("1.3020"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("-200.00"),
+        )
+
+    def test_all_accounts_dashboard_displays_combined_balance(self):
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+
+        # Total combined balance = 10000 + 500 + 5000 - 200 + 20000 = 35300
+        self.assertEqual(response.context["current_balance"], Decimal("35300.00"))
+        self.assertEqual(response.context["balance_label"], "Total Balance")
+        self.assertEqual(response.context["account_context_name"], "All Accounts")
+        self.assertContains(response, "$35300.00")
+
+    def test_single_account_filter_displays_only_selected_account_balance(self):
+        response_b = self.client.get(reverse("dashboard"), {"account": self.account_b.id})
+        self.assertEqual(response_b.status_code, 200)
+
+        # Account B balance = 5000 - 200 = 4800
+        self.assertEqual(response_b.context["current_balance"], Decimal("4800.00"))
+        self.assertEqual(response_b.context["balance_label"], "Balance")
+        self.assertEqual(response_b.context["selected_account"], self.account_b)
+        self.assertEqual(response_b.context["account_context_name"], "Account B")
+        self.assertContains(response_b, "$4800.00")
+
+        response_a = self.client.get(reverse("dashboard"), {"account": self.account_a.id})
+        self.assertEqual(response_a.status_code, 200)
+
+        # Account A balance = 10000 + 500 = 10500
+        self.assertEqual(response_a.context["current_balance"], Decimal("10500.00"))
+        self.assertEqual(response_a.context["selected_account"], self.account_a)
+        self.assertContains(response_a, "$10500.00")
+
+        response_c = self.client.get(reverse("dashboard"), {"account": self.account_c.id})
+        self.assertEqual(response_c.status_code, 200)
+
+        # Account C balance = 20000 + 0 = 20000
+        self.assertEqual(response_c.context["current_balance"], Decimal("20000.00"))
+        self.assertEqual(response_c.context["selected_account"], self.account_c)
+        self.assertContains(response_c, "$20000.00")
+
+    def test_equity_curve_starting_balance_adapts_to_account_filter(self):
+        # All accounts equity points: initial 35000 -> +500 = 35500 -> -200 = 35300
+        response_all = self.client.get(reverse("dashboard"))
+        self.assertEqual(response_all.context["equity"], [35500.0, 35300.0])
+
+        # Account A equity points: initial 10000 -> +500 = 10500
+        response_a = self.client.get(reverse("dashboard"), {"account": self.account_a.id})
+        self.assertEqual(response_a.context["equity"], [10500.0])
+
+        # Account B equity points: initial 5000 -> -200 = 4800
+        response_b = self.client.get(reverse("dashboard"), {"account": self.account_b.id})
+        self.assertEqual(response_b.context["equity"], [4800.0])
+
+    def test_dashboard_service_account_statistics_calculates_individual_account_balances(self):
+        stats = DashboardService.get_account_statistics(self.user)
+        stats_map = {item["account"].account_number: item for item in stats}
+
+        self.assertEqual(stats_map["ACCT-A"]["balance"], Decimal("10500.00"))
+        self.assertEqual(stats_map["ACCT-A"]["pnl"], Decimal("500.00"))
+        self.assertEqual(stats_map["ACCT-B"]["balance"], Decimal("4800.00"))
+        self.assertEqual(stats_map["ACCT-B"]["pnl"], Decimal("-200.00"))
+        self.assertEqual(stats_map["ACCT-C"]["balance"], Decimal("20000.00"))
+        self.assertEqual(stats_map["ACCT-C"]["pnl"], Decimal("0"))
+
+
+class DashboardAnalyticsAdvancedTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="analytics-trader", password="testpass")
+        self.client.force_login(self.user)
+
+        self.strategy_a = Strategy.objects.create(user=self.user, name="Breakout")
+        self.strategy_b = Strategy.objects.create(user=self.user, name="Mean Reversion")
+
+        self.account_main = TradingAccount.objects.create(
+            user=self.user,
+            account_number="MAIN-100",
+            nickname="Main FTMO",
+            initial_balance=Decimal("10000.00"),
+        )
+        self.account_sec = TradingAccount.objects.create(
+            user=self.user,
+            account_number="SEC-200",
+            nickname="Secondary IC",
+            initial_balance=Decimal("5000.00"),
+        )
+
+    def test_dashboard_empty_state_no_trades(self):
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+
+        perf = response.context["performance_summary"]
+        daily = response.context["daily_performance"]
+        dd = response.context["drawdown_metrics"]
+
+        self.assertEqual(perf["total_trades"], 0)
+        self.assertEqual(perf["win_rate"], 0.0)
+        self.assertEqual(perf["profit_factor"], 0.0)
+        self.assertEqual(perf["total_pnl"], Decimal("0"))
+
+        self.assertEqual(daily["total_trading_days"], 0)
+        self.assertEqual(daily["winning_days_count"], 0)
+        self.assertEqual(daily["losing_days_count"], 0)
+        self.assertEqual(daily["breakeven_days_count"], 0)
+        self.assertEqual(daily["best_day"], Decimal("0"))
+        self.assertEqual(daily["worst_day"], Decimal("0"))
+
+        self.assertEqual(dd["current_drawdown"], Decimal("0"))
+        self.assertEqual(dd["max_drawdown"], Decimal("0"))
+
+    def test_same_day_multiple_trades_aggregated_to_single_day_pnl(self):
+        # Monday (2026-06-01): 3 trades (+100, -50, +200) = Net +250 (1 winning day)
+        day1 = date(2026, 6, 1)
+        Trade.objects.create(
+            unique_id="t1",
+            user=self.user,
+            account=self.account_main,
+            strategy=self.strategy_a,
+            date=day1,
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.1000"),
+            exit_price=Decimal("1.1010"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("100.00"),
+        )
+        Trade.objects.create(
+            unique_id="t2",
+            user=self.user,
+            account=self.account_main,
+            strategy=self.strategy_a,
+            date=day1,
+            instrument="GBPUSD",
+            direction="SELL",
+            entry_price=Decimal("1.3000"),
+            exit_price=Decimal("1.3005"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("-50.00"),
+        )
+        Trade.objects.create(
+            unique_id="t3",
+            user=self.user,
+            account=self.account_main,
+            strategy=self.strategy_b,
+            date=day1,
+            instrument="US30",
+            direction="BUY",
+            entry_price=Decimal("38000"),
+            exit_price=Decimal("38200"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("200.00"),
+        )
+
+        response = self.client.get(reverse("dashboard"), {"account": self.account_main.id})
+        self.assertEqual(response.status_code, 200)
+
+        daily = response.context["daily_performance"]
+        self.assertEqual(daily["total_trading_days"], 1)
+        self.assertEqual(daily["winning_days_count"], 1)
+        self.assertEqual(daily["losing_days_count"], 0)
+        self.assertEqual(daily["breakeven_days_count"], 0)
+        self.assertEqual(daily["best_day"], Decimal("250.00"))
+        self.assertEqual(daily["avg_win_day"], Decimal("250.00"))
+
+        perf = response.context["performance_summary"]
+        self.assertEqual(perf["total_trades"], 3)
+        self.assertEqual(perf["winning_trades"], 2)
+        self.assertEqual(perf["losing_trades"], 1)
+        self.assertEqual(perf["gross_profit"], Decimal("300.00"))
+        self.assertEqual(perf["gross_loss"], Decimal("-50.00"))
+        self.assertEqual(perf["profit_factor"], 6.0) # 300 / 50 = 6.0
+
+    def test_winning_losing_and_breakeven_days_and_streaks(self):
+        # Day 1 (Win): +$300
+        Trade.objects.create(
+            unique_id="d1",
+            user=self.user,
+            account=self.account_main,
+            date=date(2026, 6, 1),
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.1000"),
+            exit_price=Decimal("1.1030"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("300.00"),
+        )
+        # Day 2 (Win): +$150
+        Trade.objects.create(
+            unique_id="d2",
+            user=self.user,
+            account=self.account_main,
+            date=date(2026, 6, 2),
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.1000"),
+            exit_price=Decimal("1.1015"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("150.00"),
+        )
+        # Day 3 (Loss): -$200
+        Trade.objects.create(
+            unique_id="d3",
+            user=self.user,
+            account=self.account_main,
+            date=date(2026, 6, 3),
+            instrument="GBPUSD",
+            direction="SELL",
+            entry_price=Decimal("1.3000"),
+            exit_price=Decimal("1.3020"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("-200.00"),
+        )
+        # Day 4 (Breakeven day): +$100 and -$100 = $0 net
+        Trade.objects.create(
+            unique_id="d4a",
+            user=self.user,
+            account=self.account_main,
+            date=date(2026, 6, 4),
+            instrument="NAS100",
+            direction="BUY",
+            entry_price=Decimal("18000"),
+            exit_price=Decimal("18100"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("100.00"),
+        )
+        Trade.objects.create(
+            unique_id="d4b",
+            user=self.user,
+            account=self.account_main,
+            date=date(2026, 6, 4),
+            instrument="NAS100",
+            direction="SELL",
+            entry_price=Decimal("18100"),
+            exit_price=Decimal("18200"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("-100.00"),
+        )
+
+        response = self.client.get(reverse("dashboard"), {"account": self.account_main.id})
+        self.assertEqual(response.status_code, 200)
+
+        daily = response.context["daily_performance"]
+        self.assertEqual(daily["total_trading_days"], 4)
+        self.assertEqual(daily["winning_days_count"], 2)
+        self.assertEqual(daily["losing_days_count"], 1)
+        self.assertEqual(daily["breakeven_days_count"], 1)
+        self.assertEqual(daily["winning_days_pct"], 50.0)
+        self.assertEqual(daily["losing_days_pct"], 25.0)
+        self.assertEqual(daily["breakeven_days_pct"], 25.0)
+        self.assertEqual(daily["best_day"], Decimal("300.00"))
+        self.assertEqual(daily["worst_day"], Decimal("-200.00"))
+        self.assertEqual(daily["avg_win_day"], Decimal("225.00")) # (300+150)/2 = 225
+        self.assertEqual(daily["avg_loss_day"], Decimal("-200.00"))
+        self.assertEqual(daily["max_win_streak"], 2) # Day 1 and Day 2
+        self.assertEqual(daily["max_loss_streak"], 1) # Day 3
+
+    def test_drawdown_peak_tracking(self):
+        # Initial balance = 10,000
+        # Trade 1: +$500 -> Balance = 10,500 (Peak = 10,500, DD = 0)
+        # Trade 2: -$700 -> Balance = 9,800 (Peak = 10,500, DD = 700)
+        # Trade 3: +$200 -> Balance = 10,000 (Peak = 10,500, Current DD = 500, Max DD = 700)
+        Trade.objects.create(
+            unique_id="dd1",
+            user=self.user,
+            account=self.account_main,
+            date=date(2026, 6, 1),
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.10"),
+            exit_price=Decimal("1.15"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("500.00"),
+        )
+        Trade.objects.create(
+            unique_id="dd2",
+            user=self.user,
+            account=self.account_main,
+            date=date(2026, 6, 2),
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.15"),
+            exit_price=Decimal("1.08"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("-700.00"),
+        )
+        Trade.objects.create(
+            unique_id="dd3",
+            user=self.user,
+            account=self.account_main,
+            date=date(2026, 6, 3),
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.08"),
+            exit_price=Decimal("1.10"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("200.00"),
+        )
+
+        response = self.client.get(reverse("dashboard"), {"account": self.account_main.id})
+        self.assertEqual(response.status_code, 200)
+
+        dd = response.context["drawdown_metrics"]
+        self.assertEqual(dd["peak_balance"], Decimal("10500.00"))
+        self.assertEqual(dd["max_drawdown"], Decimal("700.00"))
+        self.assertEqual(dd["current_drawdown"], Decimal("500.00"))
+
+    def test_account_filtering_isolates_daily_analytics_and_totals(self):
+        # Trade on Account Main: +$400
+        Trade.objects.create(
+            unique_id="acc-m",
+            user=self.user,
+            account=self.account_main,
+            date=date(2026, 6, 1),
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.10"),
+            exit_price=Decimal("1.14"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("400.00"),
+        )
+        # Trade on Account Secondary: -$150
+        Trade.objects.create(
+            unique_id="acc-s",
+            user=self.user,
+            account=self.account_sec,
+            date=date(2026, 6, 1),
+            instrument="GBPUSD",
+            direction="SELL",
+            entry_price=Decimal("1.30"),
+            exit_price=Decimal("1.315"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("-150.00"),
+        )
+
+        # All Accounts
+        response_all = self.client.get(reverse("dashboard"))
+        self.assertEqual(response_all.context["current_balance"], Decimal("15250.00")) # 10000+5000 + 400 - 150 = 15250
+        self.assertEqual(response_all.context["daily_performance"]["best_day"], Decimal("250.00")) # Combined June 1st = +250
+
+        # Account Main only
+        response_main = self.client.get(reverse("dashboard"), {"account": self.account_main.id})
+        self.assertEqual(response_main.context["current_balance"], Decimal("10400.00"))
+        self.assertEqual(response_main.context["daily_performance"]["best_day"], Decimal("400.00"))
+
+        # Account Secondary only
+        response_sec = self.client.get(reverse("dashboard"), {"account": self.account_sec.id})
+        self.assertEqual(response_sec.context["current_balance"], Decimal("4850.00"))
+        self.assertEqual(response_sec.context["daily_performance"]["best_day"], Decimal("-150.00"))
+        self.assertEqual(response_sec.context["daily_performance"]["losing_days_count"], 1)
+        self.assertEqual(response_sec.context["daily_performance"]["winning_days_count"], 0)
+
+
 

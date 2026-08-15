@@ -1,3 +1,4 @@
+from decimal import Decimal
 import json
 
 from django.contrib import messages
@@ -197,9 +198,13 @@ def dashboard(request):
     accounts = TradingAccount.objects.filter(user=request.user).order_by("account_number")
     selected_account = accounts.filter(id=account_id).first() if account_id else None
 
-    trades = Trade.objects.filter(user=request.user)
+    trades = Trade.objects.filter(user=request.user).select_related("account", "strategy")
     if selected_account:
         trades = trades.filter(account=selected_account)
+
+    time_filter = request.GET.get("time_preset", "all").strip()
+    if time_filter and time_filter != "all":
+        trades = DashboardService.apply_time_filter(trades, time_filter)
 
     tag_id = request.GET.get("tag")
     instrument = request.GET.get("instrument")
@@ -223,16 +228,24 @@ def dashboard(request):
     elif result == "loss":
         trades = trades.filter(profit_loss__lt=0)
 
-    display_trades = trades.order_by("-date")
-    equity_trades = trades.order_by("date")
+    display_trades = trades.order_by("-date", "-id")
+    equity_trades = trades.order_by("date", "id")
 
-    starting_balance = profile.starting_balance or 0
+    if selected_account:
+        starting_balance = selected_account.initial_balance or Decimal("0")
+    else:
+        accounts_initial = accounts.aggregate(Sum("initial_balance"))["initial_balance__sum"]
+        if accounts.exists() and accounts_initial is not None:
+            starting_balance = accounts_initial
+        else:
+            starting_balance = profile.starting_balance or Decimal("0")
+
     running_total = starting_balance
     equity = []
     labels = []
 
     for trade in equity_trades:
-        running_total += trade.profit_loss or 0
+        running_total += trade.profit_loss or Decimal("0")
         equity.append(float(running_total))
         labels.append(trade.date.strftime("%Y-%m-%d"))
 
@@ -257,8 +270,20 @@ def dashboard(request):
     consistency_score = round((followed_count / total_trades) * 100, 2) if total_trades else 0
     remaining_ratio = 100 - strategy_ratio
 
-    portfolio_summary = DashboardService.get_portfolio_summary(request.user, account_id=account_id or None)
+    portfolio_summary = DashboardService.get_portfolio_summary(
+        request.user, account_id=selected_account.id if selected_account else None
+    )
     account_stats = DashboardService.get_account_statistics(request.user)
+
+    # Advanced Analytics
+    performance_summary = DashboardService.calculate_performance_summary(trades)
+    daily_performance = DashboardService.calculate_daily_performance(trades)
+    drawdown_metrics = DashboardService.calculate_drawdown_metrics(starting_balance, trades)
+    strategy_breakdown = DashboardService.calculate_strategy_performance(request.user, trades)
+
+    current_balance = portfolio_summary["total_balance"]
+    balance_label = "Balance" if selected_account else "Total Balance"
+    account_context_name = selected_account.display_name() if selected_account else "All Accounts"
 
     context = {
         "trades": display_trades,
@@ -266,6 +291,8 @@ def dashboard(request):
         "labels": labels,
         "dates_json": json.dumps(dates, cls=DjangoJSONEncoder),
         "profits_json": json.dumps(profits, cls=DjangoJSONEncoder),
+        "daily_chart_dates_json": json.dumps(daily_performance["chart_dates"], cls=DjangoJSONEncoder),
+        "daily_chart_pnl_json": json.dumps(daily_performance["chart_pnl"], cls=DjangoJSONEncoder),
         "avg_pnl": round(avg_pnl, 2),
         "total_pnl": round(total_pnl, 2),
         "win_rate": win_rate,
@@ -279,6 +306,14 @@ def dashboard(request):
         "selected_account": selected_account,
         "portfolio_summary": portfolio_summary,
         "account_stats": account_stats,
+        "current_balance": round(current_balance, 2),
+        "balance_label": balance_label,
+        "account_context_name": account_context_name,
+        "time_filter": time_filter,
+        "performance_summary": performance_summary,
+        "daily_performance": daily_performance,
+        "drawdown_metrics": drawdown_metrics,
+        "strategy_breakdown": strategy_breakdown,
     }
 
     return render(request, "trading/dashboard.html", context)
