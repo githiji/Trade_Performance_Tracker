@@ -1,80 +1,680 @@
 {% extends "trading/base.html" %}
-{% block title %}TradeTrack | Landing{% endblock %}
+{% block title %}TradeTrack | Your Trading Workspace{% endblock %}
 
 {% block content %}
-<div class="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 px-6 py-16 text-white shadow-2xl shadow-slate-950/30 sm:px-10 sm:py-24">
-  <div class="absolute inset-0 opacity-30 bg-[radial-gradient(circle_at_top,_rgba(79,70,229,0.45),_transparent_40%),radial-gradient(circle_at_bottom_right,_rgba(14,165,233,0.35),_transparent_30%)]"></div>
-  <div class="relative mx-auto max-w-7xl">
-    <div class="grid gap-12 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
-      <div class="space-y-8">
-        <div class="max-w-xl space-y-4">
-          <p class="inline-flex rounded-full bg-white/10 px-4 py-2 text-sm font-semibold tracking-[0.3em] text-cyan-200 uppercase">
-            Trade analytics, simplified
-          </p>
-          <h1 class="text-5xl font-semibold tracking-tight text-white sm:text-6xl">
-            Build better trading habits with a modern journal and performance dashboard.
-          </h1>
-          <p class="max-w-2xl text-lg leading-8 text-slate-200/95">
-            Track every trade, log your strategy decisions, and review profit/loss trends in one clean interface designed for serious traders.
-          </p>
-        </div>
 
-        <div class="flex flex-wrap gap-4">
-          <a href="{% url 'register' %}"
-             class="inline-flex items-center justify-center rounded-full bg-white px-6 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-slate-950/20 transition hover:bg-slate-100">
-            Get Started
-          </a>
-          <a href="{% url 'login' %}"
-             class="inline-flex items-center justify-center rounded-full border border-white/20 bg-white/5 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/10">
-            Login
-          </a>
-        </div>
+<div class="min-h-screen bg-slate-950 text-white">
 
-        <div class="mt-6 grid gap-4 sm:grid-cols-3">
-          <div class="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur-sm">
-            <p class="text-sm font-semibold text-cyan-200">Journal smarter</p>
-            <p class="mt-3 text-sm text-slate-200/80">Log trades, thoughts, and strategy outcomes with easy editing.</p>
-          </div>
-          <div class="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur-sm">
-            <p class="text-sm font-semibold text-cyan-200">Track performance</p>
-            <p class="mt-3 text-sm text-slate-200/80">See equity curves, win rate, and profit/loss in real time.</p>
-          </div>
-          <div class="rounded-3xl border border-white/10 bg-white/5 p-5 backdrop-blur-sm">
-            <p class="text-sm font-semibold text-cyan-200">Stay organized</p>
-            <p class="mt-3 text-sm text-slate-200/80">Manage strategies, tags, and journal entries in one place.</p>
-          </div>
-        </div>
-      </div>
+  <!-- ========================================================= -->
+  <!-- HERO -->
+  <!-- ========================================================= -->
 
-      <div class="relative overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950/80 p-8 shadow-2xl shadow-slate-950/40 sm:p-10">
-        <div class="absolute -right-16 top-10 h-40 w-40 rounded-full bg-cyan-500/20 blur-3xl"></div>
-        <div class="space-y-8">
-          <div class="rounded-3xl border border-white/10 bg-slate-900/90 p-6 shadow-inner shadow-slate-950/20">
-            <p class="text-sm uppercase tracking-[0.3em] text-cyan-200">Live metrics</p>
-            <p class="mt-4 text-3xl font-semibold text-white">Win rate 72%</p>
-            <p class="mt-2 text-sm text-slate-400">Keep your edge by tracking winning strategy performance.</p>
-          </div>
-          <div class="grid gap-5 sm:grid-cols-2">
-            <div class="rounded-3xl bg-slate-900/95 p-5">
-              <p class="text-sm font-semibold text-white">Daily P&L</p>
-              <p class="mt-2 text-2xl font-semibold text-cyan-300">+2.4%</p>
-            </div>
-            <div class="rounded-3xl bg-slate-900/95 p-5">
-              <p class="text-sm font-semibold text-white">Strategy wins</p>
-              <p class="mt-2 text-2xl font-semibold text-cyan-300">18</p>
-            </div>
-          </div>
-          <div class="rounded-3xl border border-white/10 bg-white/5 p-5">
-            <p class="text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">Why traders choose TradeTrack</p>
-            <ul class="mt-4 space-y-3 text-sm text-slate-300">
-              <li>• Clean journaling with strategy context</li>
-              <li>• Built-in performance analytics</li>
-              <li>• Secure cloud-ready design</li>
-            </ul>
-          </div>
-        </div>
-      </div>
+  <section class="relative overflow-hidden">
+
+    <!-- Background glow -->
+    <div class="pointer-events-none absolute inset-0">
+      <div class="absolute left-1/2 top-[-200px] h-[500px] w-[700px] -translate-x-1/2 rounded-full bg-cyan-500/10 blur-[120px]"></div>
+      <div class="absolute right-[-200px] top-[300px] h-[500px] w-[500px] rounded-full bg-indigo-500/10 blur-[120px]"></div>
     </div>
-  </div>
+
+    <div class="relative mx-auto max-w-7xl px-6 pb-20 pt-20 sm:px-8 lg:px-10 lg:pb-28 lg:pt-28">
+
+      <!-- Announcement -->
+      <div class="flex justify-center">
+        <div class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-xs font-medium text-slate-300 backdrop-blur">
+          <span class="h-2 w-2 rounded-full bg-cyan-400"></span>
+          Built for serious traders
+        </div>
+      </div>
+
+      <!-- Hero text -->
+      <div class="mx-auto mt-8 max-w-4xl text-center">
+
+        <h1 class="text-5xl font-semibold tracking-tight sm:text-6xl lg:text-7xl">
+          Trade with more
+          <span class="bg-gradient-to-r from-cyan-300 via-sky-400 to-indigo-400 bg-clip-text text-transparent">
+            clarity.
+          </span>
+        </h1>
+
+        <p class="mx-auto mt-7 max-w-2xl text-base leading-8 text-slate-400 sm:text-lg">
+          Track your trades, analyze your performance, journal your decisions,
+          and manage multiple trading accounts from one powerful workspace.
+        </p>
+
+        <div class="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
+
+          <a href="{% url 'register' %}"
+             class="inline-flex items-center justify-center rounded-xl bg-white px-7 py-3.5 text-sm font-semibold text-slate-950 shadow-xl shadow-white/10 transition hover:-translate-y-0.5 hover:bg-slate-100">
+            Start tracking for free
+            <span class="ml-2">→</span>
+          </a>
+
+          <a href="{% url 'login' %}"
+             class="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] px-7 py-3.5 text-sm font-semibold text-white transition hover:bg-white/[0.08]">
+            Sign in
+          </a>
+
+        </div>
+
+      </div>
+
+
+      <!-- ===================================================== -->
+      <!-- PRODUCT PREVIEW -->
+      <!-- ===================================================== -->
+
+      <div class="relative mx-auto mt-16 max-w-6xl">
+
+        <div class="absolute -inset-8 rounded-[3rem] bg-cyan-500/10 blur-3xl"></div>
+
+        <div class="relative overflow-hidden rounded-[1.75rem] border border-white/10 bg-slate-900 shadow-2xl shadow-black/50">
+
+          <!-- Fake browser bar -->
+          <div class="flex items-center justify-between border-b border-white/10 bg-slate-950 px-5 py-4">
+
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-red-400/80"></span>
+              <span class="h-2.5 w-2.5 rounded-full bg-yellow-400/80"></span>
+              <span class="h-2.5 w-2.5 rounded-full bg-green-400/80"></span>
+            </div>
+
+            <div class="hidden rounded-lg border border-white/5 bg-white/[0.03] px-6 py-1.5 text-xs text-slate-500 sm:block">
+              app.tradetrack
+            </div>
+
+            <div class="w-16"></div>
+
+          </div>
+
+
+          <!-- Dashboard preview -->
+          <div class="grid gap-0 lg:grid-cols-[220px_1fr]">
+
+            <!-- Sidebar -->
+            <div class="hidden border-r border-white/10 bg-slate-950 p-5 lg:block">
+
+              <div class="mb-8 flex items-center gap-2">
+                <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-400 text-xs font-bold text-slate-950">
+                  T
+                </div>
+                <span class="font-semibold">TradeTrack</span>
+              </div>
+
+              <div class="space-y-2 text-xs">
+
+                <div class="rounded-lg bg-white/10 px-3 py-2 text-white">
+                  Dashboard
+                </div>
+
+                <div class="px-3 py-2 text-slate-500">
+                  Journal
+                </div>
+
+                <div class="px-3 py-2 text-slate-500">
+                  Strategies
+                </div>
+
+                <div class="px-3 py-2 text-slate-500">
+                  Accounts
+                </div>
+
+              </div>
+
+            </div>
+
+
+            <!-- Main dashboard -->
+            <div class="bg-slate-900 p-5 sm:p-7">
+
+              <div class="flex items-center justify-between">
+
+                <div>
+                  <p class="text-xs text-slate-500">Overview</p>
+                  <p class="mt-1 text-lg font-semibold">Trading Dashboard</p>
+                </div>
+
+                <div class="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-400">
+                  All accounts
+                </div>
+
+              </div>
+
+
+              <!-- Metrics -->
+              <div class="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+
+                <div class="rounded-xl border border-white/10 bg-slate-950 p-4">
+                  <p class="text-xs text-slate-500">Total Balance</p>
+                  <p class="mt-3 text-xl font-semibold">$24,860</p>
+                  <p class="mt-1 text-xs text-emerald-400">+4.8%</p>
+                </div>
+
+                <div class="rounded-xl border border-white/10 bg-slate-950 p-4">
+                  <p class="text-xs text-slate-500">Total P&L</p>
+                  <p class="mt-3 text-xl font-semibold text-emerald-400">
+                    +$1,840
+                  </p>
+                  <p class="mt-1 text-xs text-slate-500">This month</p>
+                </div>
+
+                <div class="rounded-xl border border-white/10 bg-slate-950 p-4">
+                  <p class="text-xs text-slate-500">Win Rate</p>
+                  <p class="mt-3 text-xl font-semibold">68.4%</p>
+                  <p class="mt-1 text-xs text-slate-500">Last 30 trades</p>
+                </div>
+
+                <div class="rounded-xl border border-white/10 bg-slate-950 p-4">
+                  <p class="text-xs text-slate-500">Daily P&L</p>
+                  <p class="mt-3 text-xl font-semibold text-emerald-400">
+                    +$420
+                  </p>
+                  <p class="mt-1 text-xs text-slate-500">Today</p>
+                </div>
+
+              </div>
+
+
+              <!-- Chart area -->
+              <div class="mt-4 grid gap-4 lg:grid-cols-[1fr_280px]">
+
+                <div class="rounded-xl border border-white/10 bg-slate-950 p-5">
+
+                  <div class="flex items-center justify-between">
+
+                    <div>
+                      <p class="text-xs text-slate-500">Performance</p>
+                      <p class="mt-1 text-sm font-semibold">
+                        Equity Curve
+                      </p>
+                    </div>
+
+                    <span class="text-xs text-emerald-400">
+                      +12.6%
+                    </span>
+
+                  </div>
+
+                  <!-- Chart simulation -->
+                  <div class="mt-8 flex h-40 items-end gap-2">
+
+                    <div class="h-[25%] flex-1 rounded-t bg-cyan-500/20"></div>
+                    <div class="h-[32%] flex-1 rounded-t bg-cyan-500/30"></div>
+                    <div class="h-[28%] flex-1 rounded-t bg-cyan-500/20"></div>
+                    <div class="h-[45%] flex-1 rounded-t bg-cyan-500/40"></div>
+                    <div class="h-[42%] flex-1 rounded-t bg-cyan-500/30"></div>
+                    <div class="h-[58%] flex-1 rounded-t bg-cyan-500/50"></div>
+                    <div class="h-[55%] flex-1 rounded-t bg-cyan-500/40"></div>
+                    <div class="h-[70%] flex-1 rounded-t bg-cyan-500/60"></div>
+                    <div class="h-[65%] flex-1 rounded-t bg-cyan-500/50"></div>
+                    <div class="h-[82%] flex-1 rounded-t bg-cyan-400/70"></div>
+                    <div class="h-[78%] flex-1 rounded-t bg-cyan-400/60"></div>
+                    <div class="h-[92%] flex-1 rounded-t bg-cyan-400/80"></div>
+
+                  </div>
+
+                </div>
+
+
+                <!-- Recent trades -->
+                <div class="rounded-xl border border-white/10 bg-slate-950 p-5">
+
+                  <p class="text-xs text-slate-500">
+                    Recent trades
+                  </p>
+
+                  <div class="mt-5 space-y-4">
+
+                    <div class="flex items-center justify-between">
+                      <div>
+                        <p class="text-xs font-medium">GBPUSD</p>
+                        <p class="text-[11px] text-slate-500">BUY</p>
+                      </div>
+
+                      <span class="text-xs font-semibold text-emerald-400">
+                        +$240
+                      </span>
+                    </div>
+
+                    <div class="flex items-center justify-between">
+                      <div>
+                        <p class="text-xs font-medium">NAS100</p>
+                        <p class="text-[11px] text-slate-500">SELL</p>
+                      </div>
+
+                      <span class="text-xs font-semibold text-rose-400">
+                        -$85
+                      </span>
+                    </div>
+
+                    <div class="flex items-center justify-between">
+                      <div>
+                        <p class="text-xs font-medium">GBPUSD</p>
+                        <p class="text-[11px] text-slate-500">BUY</p>
+                      </div>
+
+                      <span class="text-xs font-semibold text-emerald-400">
+                        +$315
+                      </span>
+                    </div>
+
+                  </div>
+
+                </div>
+
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </section>
+
+
+  <!-- ========================================================= -->
+  <!-- VALUE PROPOSITION -->
+  <!-- ========================================================= -->
+
+  <section class="border-y border-white/5 bg-slate-950">
+
+    <div class="mx-auto max-w-7xl px-6 py-20 sm:px-8 lg:px-10">
+
+      <div class="max-w-2xl">
+
+        <p class="text-sm font-semibold uppercase tracking-[0.25em] text-cyan-400">
+          One workspace
+        </p>
+
+        <h2 class="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
+          Everything you need to understand your trading.
+        </h2>
+
+        <p class="mt-4 leading-7 text-slate-400">
+          Stop jumping between spreadsheets, screenshots, notes and different
+          platforms. Keep your trading process organized in one place.
+        </p>
+
+      </div>
+
+
+      <div class="mt-12 grid gap-5 md:grid-cols-3">
+
+        <!-- Journal -->
+        <div class="group rounded-2xl border border-white/10 bg-white/[0.025] p-7 transition hover:-translate-y-1 hover:border-cyan-400/30 hover:bg-white/[0.04]">
+
+          <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-400/10 text-cyan-300">
+            ✎
+          </div>
+
+          <h3 class="mt-6 text-xl font-semibold">
+            Trading Journal
+          </h3>
+
+          <p class="mt-3 text-sm leading-7 text-slate-400">
+            Capture the trade, your emotions, strategy decisions and what you
+            learned. Build a visual history of your trading.
+          </p>
+
+          <div class="mt-6 text-sm font-medium text-cyan-400">
+            Review every trade →
+          </div>
+
+        </div>
+
+
+        <!-- Analytics -->
+        <div class="group rounded-2xl border border-white/10 bg-white/[0.025] p-7 transition hover:-translate-y-1 hover:border-indigo-400/30 hover:bg-white/[0.04]">
+
+          <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-400/10 text-indigo-300">
+            ◈
+          </div>
+
+          <h3 class="mt-6 text-xl font-semibold">
+            Performance Analytics
+          </h3>
+
+          <p class="mt-3 text-sm leading-7 text-slate-400">
+            Understand your win rate, daily P&L, equity curve, strategies and
+            account performance without manually calculating everything.
+          </p>
+
+          <div class="mt-6 text-sm font-medium text-indigo-400">
+            Find your edge →
+          </div>
+
+        </div>
+
+
+        <!-- Copier -->
+        <div class="group rounded-2xl border border-white/10 bg-white/[0.025] p-7 transition hover:-translate-y-1 hover:border-violet-400/30 hover:bg-white/[0.04]">
+
+          <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-400/10 text-violet-300">
+            ⇄
+          </div>
+
+          <h3 class="mt-6 text-xl font-semibold">
+            Trade Copier
+          </h3>
+
+          <p class="mt-3 text-sm leading-7 text-slate-400">
+            Execute trades across connected accounts while keeping risk
+            management tools close at hand.
+          </p>
+
+          <div class="mt-6 text-sm font-medium text-violet-400">
+            Trade across accounts →
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </section>
+
+
+  <!-- ========================================================= -->
+  <!-- JOURNAL SECTION -->
+  <!-- ========================================================= -->
+
+  <section class="bg-slate-950">
+
+    <div class="mx-auto grid max-w-7xl gap-14 px-6 py-24 sm:px-8 lg:grid-cols-2 lg:items-center lg:px-10">
+
+      <div>
+
+        <p class="text-sm font-semibold uppercase tracking-[0.25em] text-cyan-400">
+          Journal visually
+        </p>
+
+        <h2 class="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
+          Don't just record the trade.
+          <span class="text-slate-500">
+            Understand it.
+          </span>
+        </h2>
+
+        <p class="mt-5 leading-8 text-slate-400">
+          Attach multiple screenshots to your trade and document the context
+          behind your decisions — higher timeframe analysis, entry, exit,
+          correlations, lessons learned and anything else that matters.
+        </p>
+
+        <div class="mt-8 space-y-4">
+
+          <div class="flex gap-3">
+            <span class="text-cyan-400">✓</span>
+            <span class="text-sm text-slate-300">
+              Multiple screenshots per trade
+            </span>
+          </div>
+
+          <div class="flex gap-3">
+            <span class="text-cyan-400">✓</span>
+            <span class="text-sm text-slate-300">
+              Notes attached to individual screenshots
+            </span>
+          </div>
+
+          <div class="flex gap-3">
+            <span class="text-cyan-400">✓</span>
+            <span class="text-sm text-slate-300">
+              Review your complete trade story
+            </span>
+          </div>
+
+        </div>
+
+      </div>
+
+
+      <!-- Screenshot mockup -->
+      <div class="relative">
+
+        <div class="absolute -inset-5 rounded-[2rem] bg-indigo-500/10 blur-3xl"></div>
+
+        <div class="relative rounded-[1.5rem] border border-white/10 bg-slate-900 p-4 shadow-2xl">
+
+          <div class="rounded-xl border border-white/10 bg-slate-950 p-5">
+
+            <div class="flex items-center justify-between">
+
+              <div>
+                <p class="text-xs text-slate-500">Trade Review</p>
+                <p class="mt-1 font-semibold">GBPUSD · BUY</p>
+              </div>
+
+              <span class="rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-400">
+                +$420
+              </span>
+
+            </div>
+
+            <div class="mt-5 grid grid-cols-2 gap-3">
+
+              <div class="aspect-video rounded-lg border border-white/10 bg-gradient-to-br from-slate-800 to-slate-950 p-3">
+                <span class="text-[10px] text-slate-500">
+                  HTF Analysis
+                </span>
+              </div>
+
+              <div class="aspect-video rounded-lg border border-white/10 bg-gradient-to-br from-indigo-950 to-slate-950 p-3">
+                <span class="text-[10px] text-slate-500">
+                  Entry
+                </span>
+              </div>
+
+              <div class="aspect-video rounded-lg border border-white/10 bg-gradient-to-br from-cyan-950 to-slate-950 p-3">
+                <span class="text-[10px] text-slate-500">
+                  Exit
+                </span>
+              </div>
+
+              <div class="aspect-video rounded-lg border border-white/10 bg-gradient-to-br from-slate-800 to-slate-950 p-3">
+                <span class="text-[10px] text-slate-500">
+                  Lesson
+                </span>
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </section>
+
+
+  <!-- ========================================================= -->
+  <!-- COPIER -->
+  <!-- ========================================================= -->
+
+  <section class="border-y border-white/5 bg-slate-900/40">
+
+    <div class="mx-auto grid max-w-7xl gap-14 px-6 py-24 sm:px-8 lg:grid-cols-2 lg:items-center lg:px-10">
+
+      <div class="order-2 lg:order-1">
+
+        <div class="relative mx-auto max-w-md">
+
+          <div class="absolute -inset-8 rounded-full bg-cyan-500/10 blur-3xl"></div>
+
+          <div class="relative rounded-[1.5rem] border border-white/10 bg-slate-950 p-5 shadow-2xl">
+
+            <div class="flex items-center justify-between border-b border-white/10 pb-4">
+
+              <div>
+                <p class="text-xs text-slate-500">Trade Copier</p>
+                <p class="mt-1 text-sm font-semibold">
+                  Accounts connected
+                </p>
+              </div>
+
+              <span class="h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-lg shadow-emerald-400/50"></span>
+
+            </div>
+
+            <div class="mt-5 space-y-3">
+
+              <div class="flex items-center justify-between rounded-xl bg-white/[0.04] p-4">
+
+                <div>
+                  <p class="text-sm font-medium">Funded Account</p>
+                  <p class="text-xs text-slate-500">MT5 · Connected</p>
+                </div>
+
+                <span class="text-xs text-emerald-400">
+                  Active
+                </span>
+
+              </div>
+
+              <div class="flex items-center justify-between rounded-xl bg-white/[0.04] p-4">
+
+                <div>
+                  <p class="text-sm font-medium">Challenge Account</p>
+                  <p class="text-xs text-slate-500">MT5 · Connected</p>
+                </div>
+
+                <span class="text-xs text-emerald-400">
+                  Active
+                </span>
+
+              </div>
+
+            </div>
+
+            <div class="mt-5 grid grid-cols-2 gap-3">
+
+              <button class="rounded-xl bg-emerald-500 py-3 text-xs font-bold text-slate-950">
+                BUY
+              </button>
+
+              <button class="rounded-xl bg-rose-500 py-3 text-xs font-bold text-white">
+                SELL
+              </button>
+
+            </div>
+
+            <div class="mt-3 grid grid-cols-2 gap-3">
+
+              <button class="rounded-xl border border-white/10 bg-white/[0.03] py-3 text-xs text-slate-300">
+                Break Even
+              </button>
+
+              <button class="rounded-xl border border-white/10 bg-white/[0.03] py-3 text-xs text-slate-300">
+                Trailing
+              </button>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+
+      <div class="order-1 lg:order-2">
+
+        <p class="text-sm font-semibold uppercase tracking-[0.25em] text-violet-400">
+          Execute
+        </p>
+
+        <h2 class="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
+          Your trading workflow,
+          <span class="text-slate-500">
+            without the clutter.
+          </span>
+        </h2>
+
+        <p class="mt-5 leading-8 text-slate-400">
+          Keep the copier compact while you analyze charts. Execute when you
+          need it, then collapse it back down so it doesn't distract you from
+          the market.
+        </p>
+
+        <div class="mt-8 flex flex-wrap gap-3">
+
+          <span class="rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-xs text-slate-300">
+            Multi-account
+          </span>
+
+          <span class="rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-xs text-slate-300">
+            Risk management
+          </span>
+
+          <span class="rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-xs text-slate-300">
+            Break even
+          </span>
+
+          <span class="rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-xs text-slate-300">
+            Trailing
+          </span>
+
+          <span class="rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-xs text-slate-300">
+            Partials
+          </span>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </section>
+
+
+  <!-- ========================================================= -->
+  <!-- FINAL CTA -->
+  <!-- ========================================================= -->
+
+  <section class="relative overflow-hidden">
+
+    <div class="absolute inset-0 bg-gradient-to-r from-cyan-500/5 via-indigo-500/10 to-violet-500/5"></div>
+
+    <div class="relative mx-auto max-w-4xl px-6 py-28 text-center sm:px-8">
+
+      <p class="text-sm font-semibold uppercase tracking-[0.3em] text-cyan-400">
+        Your next level starts with your data
+      </p>
+
+      <h2 class="mt-5 text-4xl font-semibold tracking-tight sm:text-5xl">
+        Stop guessing.
+        <br>
+        Start understanding your trading.
+      </h2>
+
+      <p class="mx-auto mt-6 max-w-xl leading-7 text-slate-400">
+        Build a complete record of your trading decisions and use your own
+        data to become a more consistent trader.
+      </p>
+
+      <div class="mt-9">
+
+        <a href="{% url 'register' %}"
+           class="inline-flex items-center rounded-xl bg-white px-8 py-4 text-sm font-semibold text-slate-950 shadow-2xl shadow-white/10 transition hover:-translate-y-0.5 hover:bg-slate-100">
+          Create your workspace
+          <span class="ml-2">→</span>
+        </a>
+
+      </div>
+
+    </div>
+
+  </section>
+
 </div>
+
 {% endblock %}
