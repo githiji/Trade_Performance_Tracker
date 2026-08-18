@@ -346,3 +346,43 @@ class TradeEvent(models.Model):
             )
         ]
 
+
+
+class TradeScreenshot(models.Model):
+
+    SCREENSHOT_TYPES = [
+        ("ENTRY", "Entry"),
+        ("MANAGEMENT", "Management"),
+        ("EXIT", "Exit"),
+        ("CORRELATION", "Correlation"),
+    ]
+
+    journal_entry = models.ForeignKey(
+        JournalEntry,
+        on_delete=models.CASCADE,
+        related_name="screenshots",
+    )
+
+    image = models.ImageField(
+        upload_to="journal_screenshots/",
+    )
+
+    screenshot_type = models.CharField(
+        max_length=20,
+        choices=SCREENSHOT_TYPES,
+    )
+
+    caption = models.CharField(
+        max_length=255,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{self.get_screenshot_type_display()} - {self.journal_entry_id}"

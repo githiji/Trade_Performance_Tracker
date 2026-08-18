@@ -1,7 +1,7 @@
 from django import forms
 from django.db.models import Q
 
-from .models import JournalEntry, STRATEGY_OUTCOME_CHOICES, Tag, Trade, TradingAccount, UserProfile
+from .models import JournalEntry, STRATEGY_OUTCOME_CHOICES, Tag, Trade, TradingAccount, UserProfile,TradeScreenshot
 
 
 INPUT_CLASS = (
@@ -161,22 +161,65 @@ class StartingBalanceForm(forms.ModelForm):
 
 
 class JournalEntryForm(forms.ModelForm):
+
     followed_strategy = forms.BooleanField(
         required=False,
         label="Followed Strategy",
         widget=forms.CheckboxInput(
-            attrs={"class": "h-5 w-5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"}
+            attrs={
+                "class": "h-5 w-5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
+            }
         ),
     )
+
     strategy_outcome = forms.ChoiceField(
         choices=STRATEGY_OUTCOME_CHOICES,
         required=False,
         label="Strategy Outcome",
-        widget=forms.Select(attrs={"class": INPUT_CLASS}),
+        widget=forms.Select(
+            attrs={"class": INPUT_CLASS}
+        ),
+    )
+
+    # ---------------------------------------------------------
+    # Trade screenshots
+    # ---------------------------------------------------------
+
+    entry_screenshot = forms.ImageField(
+        required=False,
+        label="Entry Screenshot",
+        widget=forms.ClearableFileInput(
+            attrs={"class": INPUT_CLASS}
+        ),
+    )
+
+    management_screenshot = forms.ImageField(
+        required=False,
+        label="Management Screenshot",
+        widget=forms.ClearableFileInput(
+            attrs={"class": INPUT_CLASS}
+        ),
+    )
+
+    exit_screenshot = forms.ImageField(
+        required=False,
+        label="Exit Screenshot",
+        widget=forms.ClearableFileInput(
+            attrs={"class": INPUT_CLASS}
+        ),
+    )
+
+    correlation_screenshot = forms.ImageField(
+        required=False,
+        label="Correlation / SMT Screenshot",
+        widget=forms.ClearableFileInput(
+            attrs={"class": INPUT_CLASS}
+        ),
     )
 
     class Meta:
         model = JournalEntry
+
         fields = [
             "trade",
             "entry",
@@ -186,12 +229,41 @@ class JournalEntryForm(forms.ModelForm):
             "followed_strategy",
             "strategy_outcome",
         ]
+
         widgets = {
-            "entry": forms.Textarea(attrs={"rows": 4, "class": INPUT_CLASS}),
-            "emotion": forms.TextInput(
-                attrs={"placeholder": "e.g., confident, anxious", "class": INPUT_CLASS}
+            "entry": forms.Textarea(
+                attrs={
+                    "rows": 4,
+                    "class": INPUT_CLASS,
+                }
             ),
-            "session": forms.TextInput(attrs={"placeholder": "e.g., NY, London", "class": INPUT_CLASS}),
-            "trade": forms.Select(attrs={"class": INPUT_CLASS}),
-            "chart_image": forms.ClearableFileInput(attrs={"class": INPUT_CLASS}),
+
+            "emotion": forms.TextInput(
+                attrs={
+                    "placeholder": "e.g., confident, anxious",
+                    "class": INPUT_CLASS,
+                }
+            ),
+
+            "session": forms.TextInput(
+                attrs={
+                    "placeholder": "e.g., NY, London",
+                    "class": INPUT_CLASS,
+                }
+            ),
+
+            "trade": forms.Select(
+                attrs={
+                    "class": INPUT_CLASS,
+                }
+            ),
+
+            "chart_image": forms.ClearableFileInput(
+                attrs={
+                    "class": INPUT_CLASS,
+                }
+            ),
         }
+
+
+    

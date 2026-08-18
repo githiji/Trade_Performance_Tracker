@@ -1,164 +1,814 @@
 {% extends "trading/base.html" %}
 
 {% block content %}
-<div class="space-y-8">
-  <section class="rounded-3xl bg-white p-8 shadow-xl ring-1 ring-slate-200">
-    <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-      <div>
-        <p class="text-sm uppercase tracking-[0.24em] text-slate-500">Trading Journal</p>
-        <h1 class="mt-2 text-3xl font-semibold text-slate-900">Journal Entries</h1>
-      </div>
-      <form method="get" class="flex items-center gap-3">
-        <label class="text-sm font-semibold text-slate-700">Account</label>
-        <select name="account" onchange="this.form.submit()" class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-900">
-          <option value="">All Accounts</option>
-          {% for account in accounts %}
-            <option value="{{ account.id }}" {% if selected_account and selected_account.id == account.id %}selected{% endif %}>{{ account.nickname|default:account.account_number }}</option>
-          {% endfor %}
-        </select>
-      </form>
-      <div class="rounded-3xl bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700">
-        Keep your thoughts aligned with every trade.
-      </div>
-    </div>
+
+<div class="mx-auto max-w-7xl space-y-10">
+
+    <!-- =====================================================
+         PAGE HEADER
+    ====================================================== -->
+
+    <section class="relative overflow-hidden rounded-[2rem] bg-slate-950 px-6 py-8 text-white shadow-2xl md:px-10 md:py-10">
+
+        <!-- Decorative background -->
+        <div class="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-cyan-500/10 blur-3xl"></div>
+        <div class="pointer-events-none absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-blue-500/10 blur-3xl"></div>
+
+        <div class="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+
+            <div>
+
+                <div class="flex items-center gap-3">
+
+                    <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/10">
+                        <svg
+                            class="h-5 w-5 text-cyan-300"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                        >
+                            <path
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                stroke-width="1.8"
+                                d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"
+                            />
+                        </svg>
+                    </div>
+
+                    <p class="text-xs font-semibold uppercase tracking-[0.3em] text-cyan-300">
+                        Trading Journal
+                    </p>
+
+                </div>
+
+                <h1 class="mt-5 text-3xl font-bold tracking-tight md:text-4xl">
+                    Trade smarter. Review deeper.
+                </h1>
+
+                <p class="mt-3 max-w-2xl text-sm leading-6 text-slate-400 md:text-base">
+                    Capture the setup, your mindset, execution and the lessons behind every trade.
+                </p>
+
+            </div>
+
+
+            <!-- Account filter -->
+
+            <form method="get" class="shrink-0">
+
+                <label class="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Viewing account
+                </label>
+
+                <div class="relative">
+
+                    <select
+                        name="account"
+                        onchange="this.form.submit()"
+                        class="min-w-[220px] appearance-none rounded-2xl border border-white/10 bg-white/10 px-4 py-3 pr-10 text-sm font-semibold text-white outline-none backdrop-blur transition focus:border-cyan-400/50 focus:ring-2 focus:ring-cyan-400/20"
+                    >
+
+                        <option value="" class="bg-slate-900">
+                            All Accounts
+                        </option>
+
+                        {% for account in accounts %}
+
+                            <option
+                                value="{{ account.id }}"
+                                class="bg-slate-900"
+                                {% if selected_account and selected_account.id == account.id %}selected{% endif %}
+                            >
+                                {{ account.nickname|default:account.account_number }}
+                            </option>
+
+                        {% endfor %}
+
+                    </select>
+
+                    <div class="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2">
+                        <svg
+                            class="h-4 w-4 text-slate-400"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                        >
+                            <path
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                stroke-width="2"
+                                d="M19 9l-7 7-7-7"
+                            />
+                        </svg>
+                    </div>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================================
+         MESSAGES
+    ====================================================== -->
 
     {% if messages %}
-      <div class="mt-6 space-y-3">
-        {% for message in messages %}
-          <div class="rounded-2xl border border-blue-200 bg-blue-50 px-5 py-4 text-sm text-blue-900 shadow-sm">
-            {{ message }}
-          </div>
-        {% endfor %}
-      </div>
+
+        <div class="space-y-3">
+
+            {% for message in messages %}
+
+                <div class="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm text-emerald-800 shadow-sm">
+
+                    <svg
+                        class="mt-0.5 h-5 w-5 shrink-0"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                    >
+                        <path
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            stroke-width="2"
+                            d="M5 13l4 4L19 7"
+                        />
+                    </svg>
+
+                    <span>{{ message }}</span>
+
+                </div>
+
+            {% endfor %}
+
+        </div>
+
     {% endif %}
+
+
+    <!-- =====================================================
+         EDITING NOTICE
+    ====================================================== -->
 
     {% if editing_entry %}
-      <div class="mt-6 rounded-3xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
-        Editing journal entry from {{ editing_entry.date }}.
-        <a href="{% url 'journal' %}" class="font-semibold text-amber-900 underline">Cancel</a>
-      </div>
+
+        <div class="flex items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4">
+
+            <div class="flex items-center gap-3">
+
+                <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100">
+                    ✏️
+                </div>
+
+                <div>
+                    <p class="text-sm font-bold text-amber-900">
+                        Editing journal entry
+                    </p>
+
+                    <p class="text-xs text-amber-700">
+                        {{ editing_entry.date }}
+                    </p>
+                </div>
+
+            </div>
+
+            <a
+                href="{% url 'journal' %}"
+                class="text-sm font-semibold text-amber-800 underline"
+            >
+                Cancel
+            </a>
+
+        </div>
+
     {% endif %}
 
-    <form method="post" enctype="multipart/form-data" {% if editing_entry %}action="{% url 'edit_journal_entry' editing_entry.id %}"{% endif %}
-          class="mt-8 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-      {% csrf_token %}
-      <div class="space-y-6 rounded-3xl bg-slate-50 p-6">
-        <div>
-          <label class="mb-2 block text-sm font-semibold text-slate-700">Trade</label>
-          {{ form.trade }}
-        </div>
-        <div>
-          <label class="mb-2 block text-sm font-semibold text-slate-700">Journal Entry</label>
-          {{ form.entry }}
-        </div>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label class="mb-2 block text-sm font-semibold text-slate-700">Emotion</label>
-            {{ form.emotion }}
-          </div>
-          <div>
-            <label class="mb-2 block text-sm font-semibold text-slate-700">Session</label>
-            {{ form.session }}
-          </div>
-        </div>
-      </div>
 
-      <div class="space-y-6 rounded-3xl bg-white p-6 shadow-inner ring-1 ring-slate-200">
-        <div>
-          <label class="mb-2 block text-sm font-semibold text-slate-700">Chart Screenshot (optional)</label>
-          {{ form.chart_image }}
-        </div>
-        <div>
-          <label class="mb-2 block text-sm font-semibold text-slate-700">Did you follow your strategy?</label>
-          {{ form.followed_strategy }}
-        </div>
-        <div>
-          <label class="mb-2 block text-sm font-semibold text-slate-700">Outcome</label>
-          {{ form.strategy_outcome }}
-        </div>
-        <button type="submit" class="mt-2 w-full rounded-3xl bg-sky-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-sky-700">
-          {% if editing_entry %}Update Entry{% else %}Save Entry{% endif %}
-        </button>
-      </div>
-    </form>
-  </section>
+    <!-- =====================================================
+         NEW JOURNAL ENTRY
+    ====================================================== -->
 
-  <section class="space-y-4">
-    <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-      <div>
-        <p class="text-sm uppercase tracking-[0.24em] text-slate-500">Entries</p>
-        <h2 class="mt-1 text-2xl font-semibold text-slate-900">All journal entries</h2>
-      </div>
-      <p class="text-sm text-slate-500">Review your notes and feedback at a glance.</p>
-    </div>
+    <section>
 
-    <div class="grid gap-4 xl:grid-cols-2">
-      {% for entry in entries %}
-        <article class="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl">
-          <div class="flex items-center justify-between gap-3 text-sm text-slate-500">
-            <span>{{ entry.date }}</span>
-            {% if entry.trade %}
-              <span class="font-semibold text-slate-700">{{ entry.trade.instrument }}</span>
-            {% else %}
-              <span class="font-semibold text-slate-700">No trade</span>
+        <div class="mb-5">
+
+            <p class="text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">
+                Journal
+            </p>
+
+            <h2 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+                {% if editing_entry %}
+                    Update your review
+                {% else %}
+                    Record a trade review
+                {% endif %}
+            </h2>
+
+        </div>
+
+
+        <form
+            method="post"
+            enctype="multipart/form-data"
+            {% if editing_entry %}
+                action="{% url 'edit_journal_entry' editing_entry.id %}"
             {% endif %}
-          </div>
-          <div class="mt-4 space-y-3">
-            <p class="text-sm leading-6 text-slate-700">{{ entry.entry }}</p>
-            <div class="grid gap-3 sm:grid-cols-2">
-              {% if entry.emotion %}
-                <div class="rounded-2xl bg-slate-50 p-3 text-sm text-slate-600">
-                  <p class="font-semibold text-slate-900">Emotion</p>
-                  <p>{{ entry.emotion }}</p>
+            class="space-y-6"
+        >
+
+            {% csrf_token %}
+
+
+            <!-- =================================================
+                 TRADE + JOURNAL
+            ================================================== -->
+
+            <div class="grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
+
+
+                <!-- Main journal -->
+
+                <div class="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+
+                    <div class="mb-7 flex items-center gap-4">
+
+                        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-950 text-sm font-bold text-white">
+                            01
+                        </div>
+
+                        <div>
+                            <h3 class="font-bold text-slate-900">
+                                Trade Review
+                            </h3>
+
+                            <p class="text-xs text-slate-500">
+                                What happened and what were you thinking?
+                            </p>
+                        </div>
+
+                    </div>
+
+
+                    <div class="space-y-6">
+
+                        <!-- Trade -->
+
+                        <div>
+
+                            <label class="mb-2 block text-sm font-semibold text-slate-700">
+                                Trade
+                            </label>
+
+                            {{ form.trade }}
+
+                        </div>
+
+
+                        <!-- Journal -->
+
+                        <div>
+
+                            <label class="mb-2 block text-sm font-semibold text-slate-700">
+                                What happened?
+                            </label>
+
+                            {{ form.entry }}
+
+                            <p class="mt-2 text-xs text-slate-400">
+                                Describe the setup, execution, management and anything important you noticed.
+                            </p>
+
+                        </div>
+
+
+                        <!-- Emotion / Session -->
+
+                        <div class="grid gap-5 sm:grid-cols-2">
+
+                            <div>
+
+                                <label class="mb-2 block text-sm font-semibold text-slate-700">
+                                    Emotion
+                                </label>
+
+                                {{ form.emotion }}
+
+                            </div>
+
+
+                            <div>
+
+                                <label class="mb-2 block text-sm font-semibold text-slate-700">
+                                    Session
+                                </label>
+
+                                {{ form.session }}
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
                 </div>
-              {% endif %}
-              {% if entry.session %}
-                <div class="rounded-2xl bg-slate-50 p-3 text-sm text-slate-600">
-                  <p class="font-semibold text-slate-900">Session</p>
-                  <p>{{ entry.session }}</p>
+
+
+                <!-- Strategy -->
+
+                <div class="rounded-[2rem] border border-slate-200 bg-slate-50 p-6 md:p-8">
+
+                    <div class="mb-7 flex items-center gap-4">
+
+                        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-600 text-sm font-bold text-white">
+                            02
+                        </div>
+
+                        <div>
+                            <h3 class="font-bold text-slate-900">
+                                Strategy
+                            </h3>
+
+                            <p class="text-xs text-slate-500">
+                                Did you follow the plan?
+                            </p>
+                        </div>
+
+                    </div>
+
+
+                    <div class="space-y-6">
+
+                        <div class="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
+
+                            <div class="flex items-center justify-between gap-4">
+
+                                <div>
+
+                                    <p class="text-sm font-bold text-slate-900">
+                                        Followed strategy
+                                    </p>
+
+                                    <p class="mt-1 text-xs text-slate-500">
+                                        Be honest. This is for your statistics.
+                                    </p>
+
+                                </div>
+
+                                {{ form.followed_strategy }}
+
+                            </div>
+
+                        </div>
+
+
+                        <div>
+
+                            <label class="mb-2 block text-sm font-semibold text-slate-700">
+                                Strategy outcome
+                            </label>
+
+                            {{ form.strategy_outcome }}
+
+                        </div>
+
+
+                        <!-- Old screenshot -->
+
+                        <div>
+
+                            <label class="mb-2 block text-sm font-semibold text-slate-700">
+                                Main Chart Screenshot
+                            </label>
+
+                            {{ form.chart_image }}
+
+                            <p class="mt-2 text-xs text-slate-400">
+                                Optional legacy chart image.
+                            </p>
+
+                        </div>
+
+                    </div>
+
                 </div>
-              {% endif %}
-            </div>
-            <div class="flex flex-wrap gap-3 text-sm">
-              <span class="rounded-full bg-slate-100 px-3 py-1 text-slate-600">Followed: {% if entry.followed_strategy %}Yes{% else %}No{% endif %}</span>
-              {% if entry.strategy_outcome %}
-                <span class="rounded-full bg-slate-100 px-3 py-1 text-slate-600">Outcome: {{ entry.strategy_outcome }}</span>
-              {% endif %}
-            </div>
-          </div>
 
-          {% if entry.chart_image %}
-            <img src="{{ entry.chart_image.url }}" alt="Chart screenshot"
-                 class="mt-5 w-full rounded-3xl border border-slate-200 object-cover" />
-          {% endif %}
-
-          {% if entry.auto_feedback %}
-            <div class="mt-6 rounded-3xl bg-amber-50 p-5 text-sm text-slate-800 ring-1 ring-amber-200">
-              <p class="font-semibold text-amber-900">AI Feedback</p>
-              <p class="mt-2 whitespace-pre-line text-slate-700">{{ entry.auto_feedback }}</p>
             </div>
-          {% endif %}
 
-          <div class="mt-6 flex flex-wrap gap-3">
-            <a href="{% url 'edit_journal_entry' entry.id %}"
-               class="rounded-2xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-700">
-              Edit
-            </a>
-            <form method="post" action="{% url 'delete_journal_entry' entry.id %}" onsubmit="return confirm('Delete this journal entry?');">
-              {% csrf_token %}
-              <button type="submit" class="rounded-2xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700">
-                Delete
-              </button>
-            </form>
-          </div>
-        </article>
-      {% empty %}
-        <div class="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-slate-500">
-          No journal entries yet. Add one to capture your next trade review.
+
+            <!-- =================================================
+                 SCREENSHOTS
+            ================================================== -->
+
+            <div class="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+
+                <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+
+                    <div class="flex items-center gap-4">
+
+                        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-950 text-sm font-bold text-white">
+                            03
+                        </div>
+
+                        <div>
+
+                            <h3 class="font-bold text-slate-900">
+                                Trade Screenshots
+                            </h3>
+
+                            <p class="text-xs text-slate-500">
+                                Tell the story of the trade visually.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500">
+                        Optional
+                    </span>
+
+                </div>
+
+
+                <div class="mt-7 grid gap-4 md:grid-cols-2">
+
+
+                    <!-- Entry -->
+
+                    <div class="group rounded-3xl border border-slate-200 bg-slate-50 p-5 transition hover:border-cyan-300 hover:bg-cyan-50/30">
+
+                        <div class="flex items-start gap-4">
+
+                            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-cyan-100 text-cyan-700">
+                                📈
+                            </div>
+
+                            <div class="min-w-0 flex-1">
+
+                                <h4 class="font-bold text-slate-900">
+                                    Entry
+                                </h4>
+
+                                <p class="mt-1 text-xs leading-5 text-slate-500">
+                                    Capture the setup and your entry point.
+                                </p>
+
+                                <div class="mt-4">
+                                    {{ form.entry_screenshot }}
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- Management -->
+
+                    <div class="group rounded-3xl border border-slate-200 bg-slate-50 p-5 transition hover:border-violet-300 hover:bg-violet-50/30">
+
+                        <div class="flex items-start gap-4">
+
+                            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-violet-100 text-violet-700">
+                                🔄
+                            </div>
+
+                            <div class="min-w-0 flex-1">
+
+                                <h4 class="font-bold text-slate-900">
+                                    Management
+                                </h4>
+
+                                <p class="mt-1 text-xs leading-5 text-slate-500">
+                                    Show how you managed the position.
+                                </p>
+
+                                <div class="mt-4">
+                                    {{ form.management_screenshot }}
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- Exit -->
+
+                    <div class="group rounded-3xl border border-slate-200 bg-slate-50 p-5 transition hover:border-emerald-300 hover:bg-emerald-50/30">
+
+                        <div class="flex items-start gap-4">
+
+                            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                                🚪
+                            </div>
+
+                            <div class="min-w-0 flex-1">
+
+                                <h4 class="font-bold text-slate-900">
+                                    Exit
+                                </h4>
+
+                                <p class="mt-1 text-xs leading-5 text-slate-500">
+                                    Capture the exit and final result.
+                                </p>
+
+                                <div class="mt-4">
+                                    {{ form.exit_screenshot }}
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- Correlation -->
+
+                    <div class="group rounded-3xl border border-slate-200 bg-slate-50 p-5 transition hover:border-amber-300 hover:bg-amber-50/30">
+
+                        <div class="flex items-start gap-4">
+
+                            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+                                🔗
+                            </div>
+
+                            <div class="min-w-0 flex-1">
+
+                                <h4 class="font-bold text-slate-900">
+                                    Correlation / SMT
+                                </h4>
+
+                                <p class="mt-1 text-xs leading-5 text-slate-500">
+                                    Add supporting market or correlation analysis.
+                                </p>
+
+                                <div class="mt-4">
+                                    {{ form.correlation_screenshot }}
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <div class="mt-5 rounded-2xl bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-500">
+                    <strong class="text-slate-700">Tip:</strong>
+                    You don't need to upload every screenshot. Add the ones that help explain why the trade made sense — or why it didn't.
+                </div>
+
+            </div>
+
+
+            <!-- =================================================
+                 SUBMIT
+            ================================================== -->
+
+            <div class="flex flex-col gap-4 rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+
+                <div>
+
+                    <p class="font-semibold text-slate-900">
+                        Ready to save your review?
+                    </p>
+
+                    <p class="mt-1 text-xs text-slate-500">
+                        Your journal helps build a clearer picture of your trading behaviour over time.
+                    </p>
+
+                </div>
+
+                <button
+                    type="submit"
+                    class="rounded-2xl bg-slate-950 px-7 py-3.5 text-sm font-bold text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-slate-800"
+                >
+                    {% if editing_entry %}
+                        Update Journal Entry
+                    {% else %}
+                        Save Trade Review
+                    {% endif %}
+                </button>
+
+            </div>
+
+        </form>
+
+    </section>
+
+
+    <!-- =====================================================
+         JOURNAL GALLERY
+    ====================================================== -->
+
+    <section>
+
+        <div class="mb-6 flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+
+            <div>
+
+                <p class="text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">
+                    History
+                </p>
+
+                <h2 class="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+                    Your Journal
+                </h2>
+
+            </div>
+
+            <p class="text-sm text-slate-500">
+                Review your previous trades and lessons.
+            </p>
+
         </div>
-      {% endfor %}
-    </div>
-  </section>
+
+
+        <div class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+
+            {% for entry in entries %}
+
+                <a
+                    href="{% url 'trade_review' entry.id %}"
+                    class="group overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-slate-300 hover:shadow-xl"
+                >
+
+                    <!-- Image -->
+
+                    <div class="relative aspect-[16/10] overflow-hidden bg-slate-100">
+
+                        {% if entry.chart_image %}
+
+                            <img
+                                src="{{ entry.chart_image.url }}"
+                                alt="Trade chart"
+                                class="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                            />
+
+                        {% else %}
+
+                            <div class="flex h-full items-center justify-center">
+
+                                <div class="text-center">
+
+                                    <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white shadow-sm">
+                                        📊
+                                    </div>
+
+                                    <p class="mt-3 text-xs font-semibold text-slate-500">
+                                        No chart
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+                        {% endif %}
+
+
+                        <!-- Overlay -->
+
+                        <div class="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent opacity-0 transition group-hover:opacity-100"></div>
+
+
+                        <!-- Date -->
+
+                        <div class="absolute left-4 top-4 rounded-xl bg-white/90 px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm backdrop-blur">
+                            {{ entry.date }}
+                        </div>
+
+
+                        {% if entry.trade %}
+
+                            <div class="absolute right-4 top-4 rounded-xl bg-slate-950/80 px-3 py-1.5 text-xs font-bold text-white backdrop-blur">
+                                {{ entry.trade.instrument }}
+                            </div>
+
+                        {% endif %}
+
+                    </div>
+
+
+                    <!-- Card body -->
+
+                    <div class="p-5">
+
+                        <div class="flex items-center justify-between gap-3">
+
+                            <div>
+
+                                <p class="text-sm font-bold text-slate-900">
+                                    {% if entry.trade %}
+                                        {{ entry.trade.direction }}
+                                        {{ entry.trade.instrument }}
+                                    {% else %}
+                                        Journal Entry
+                                    {% endif %}
+                                </p>
+
+                                {% if entry.trade %}
+
+                                    <p class="mt-1 text-xs text-slate-400">
+                                        {{ entry.trade.entry_price }} → {{ entry.trade.exit_price }}
+                                    </p>
+
+                                {% endif %}
+
+                            </div>
+
+
+                            {% if entry.trade %}
+
+                                <span class="rounded-full px-3 py-1 text-[11px] font-bold
+                                    {% if entry.trade.profit_loss > 0 %}
+                                        bg-emerald-50 text-emerald-700
+                                    {% elif entry.trade.profit_loss < 0 %}
+                                        bg-rose-50 text-rose-700
+                                    {% else %}
+                                        bg-slate-100 text-slate-600
+                                    {% endif %}
+                                ">
+
+                                    {% if entry.trade.profit_loss > 0 %}
+                                        +{{ entry.trade.profit_loss }}
+                                    {% else %}
+                                        {{ entry.trade.profit_loss }}
+                                    {% endif %}
+
+                                </span>
+
+                            {% endif %}
+
+                        </div>
+
+
+                        <p class="mt-4 line-clamp-3 text-sm leading-6 text-slate-600">
+                            {{ entry.entry }}
+                        </p>
+
+
+                        <div class="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+
+                            <div class="flex flex-wrap gap-2">
+
+                                {% if entry.emotion %}
+                                    <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+                                        {{ entry.emotion }}
+                                    </span>
+                                {% endif %}
+
+                                {% if entry.followed_strategy %}
+                                    <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                                        Strategy followed
+                                    </span>
+                                {% endif %}
+
+                            </div>
+
+
+                            <span class="text-xs font-bold text-slate-400 transition group-hover:translate-x-1 group-hover:text-slate-900">
+                                Review →
+                            </span>
+
+                        </div>
+
+                    </div>
+
+                </a>
+
+            {% empty %}
+
+                <div class="col-span-full rounded-[2rem] border border-dashed border-slate-300 bg-slate-50 px-8 py-16 text-center">
+
+                    <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-2xl shadow-sm">
+                        📓
+                    </div>
+
+                    <h3 class="mt-5 text-lg font-bold text-slate-900">
+                        Your journal is empty
+                    </h3>
+
+                    <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
+                        Your trade reviews will appear here once you start recording them.
+                    </p>
+
+                </div>
+
+            {% endfor %}
+
+        </div>
+
+    </section>
+
 </div>
 
 {% endblock %}

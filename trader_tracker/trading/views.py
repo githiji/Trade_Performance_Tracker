@@ -11,7 +11,7 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from .forms import EditTradeForm, JournalEntryForm, StartingBalanceForm, TradeForm, TradingAccountForm
-from .models import JournalEntry, Strategy, Tag, Trade, TradingAccount, UserProfile
+from .models import JournalEntry, Strategy, Tag, Trade, TradingAccount, UserProfile, TradeScreenshot
 from .my_funcs import generate_ai_feedback, mt5_auto_collect, readfile
 from .services.dashboard_service import DashboardService
 from .services.statistics import summarize_trades
@@ -322,46 +322,137 @@ def dashboard(request):
 @login_required(login_url="/login")
 def journal(request):
     account_id = request.GET.get("account")
+
     selected_account = None
+
     if account_id:
-        selected_account = TradingAccount.objects.filter(user=request.user, id=account_id).first()
+        selected_account = TradingAccount.objects.filter(
+            user=request.user,
+            id=account_id,
+        ).first()
 
     if request.method == "POST":
+
         form = _user_journal_form(
             request.user,
             request.POST,
             request.FILES,
             account_id=selected_account.id if selected_account else None,
         )
+
         if form.is_valid():
+
             followed = form.cleaned_data.get("followed_strategy")
             outcome = form.cleaned_data.get("strategy_outcome")
 
             if followed and not outcome:
-                messages.error(request, "Please select a strategy outcome.")
+                messages.error(
+                    request,
+                    "Please select a strategy outcome.",
+                )
+
+                entries = JournalEntry.objects.filter(
+                    user=request.user
+                ).order_by("-date")
+
                 return render(
                     request,
                     "trading/journal.html",
-                    {"form": form, "entries": JournalEntry.objects.filter(user=request.user), "accounts": TradingAccount.objects.filter(user=request.user)},
+                    {
+                        "form": form,
+                        "entries": entries,
+                        "accounts": TradingAccount.objects.filter(
+                            user=request.user
+                        ),
+                        "selected_account": selected_account,
+                    },
                 )
 
+            # -------------------------------------------------
+            # Save journal entry
+            # -------------------------------------------------
+
             entry = form.save(commit=False)
+
             entry.user = request.user
-            entry.auto_feedback = generate_ai_feedback(entry.entry, entry.emotion, entry.session)
+
+            entry.auto_feedback = generate_ai_feedback(
+                entry.entry,
+                entry.emotion,
+                entry.session,
+            )
+
             entry.save()
 
-            messages.success(request, "Journal entry added successfully.")
+            # -------------------------------------------------
+            # Save screenshots
+            # -------------------------------------------------
+
+            screenshot_mapping = {
+                "entry_screenshot": "ENTRY",
+                "management_screenshot": "MANAGEMENT",
+                "exit_screenshot": "EXIT",
+                "correlation_screenshot": "CORRELATION",
+            }
+
+            for field_name, screenshot_type in screenshot_mapping.items():
+
+                image = form.cleaned_data.get(field_name)
+
+                if image:
+
+                    TradeScreenshot.objects.create(
+                        journal_entry=entry,
+                        image=image,
+                        screenshot_type=screenshot_type,
+                    )
+
+            messages.success(
+                request,
+                "Journal entry added successfully.",
+            )
+
             return redirect("journal")
 
-        messages.error(request, "There was an error with your entry. Please check the form.")
-    else:
-        form = _user_journal_form(request.user, account_id=selected_account.id if selected_account else None)
+        messages.error(
+            request,
+            "There was an error with your entry. Please check the form.",
+        )
 
-    entries = JournalEntry.objects.filter(user=request.user)
+    else:
+
+        form = _user_journal_form(
+            request.user,
+            account_id=selected_account.id if selected_account else None,
+        )
+
+    # ---------------------------------------------------------
+    # Journal entries
+    # ---------------------------------------------------------
+
+    entries = JournalEntry.objects.filter(
+        user=request.user
+    )
+
     if selected_account:
-        entries = entries.filter(trade__account=selected_account)
+        entries = entries.filter(
+            trade__account=selected_account
+        )
+
     entries = entries.order_by("-date")
-    return render(request, "trading/journal.html", {"form": form, "entries": entries, "accounts": TradingAccount.objects.filter(user=request.user), "selected_account": selected_account})
+
+    return render(
+        request,
+        "trading/journal.html",
+        {
+            "form": form,
+            "entries": entries,
+            "accounts": TradingAccount.objects.filter(
+                user=request.user
+            ),
+            "selected_account": selected_account,
+        },
+    )
 
 
 @login_required(login_url="/login")
@@ -581,3 +672,25 @@ def delete_account(request, account_id):
     else:
         messages.success(request, "Account deleted successfully.")
     return redirect("accounts_list")
+
+
+@login_required(login_url="/login")
+def trade_review(request, entry_id):
+    entry = get_object_or_404(
+        JournalEntry.objects.select_related(
+            "trade",
+            "trade__account",
+            "trade__strategy",
+        ),
+        id=entry_id,
+        user=request.user,
+    )
+
+    return render(
+        request,
+        "trading/trade_review.html",
+        {
+            "entry": entry,
+            "trade": entry.trade,
+        },
+    )

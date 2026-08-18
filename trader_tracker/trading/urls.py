@@ -24,4 +24,9 @@ urlpatterns = [
     path("accounts/<int:account_id>/mark-passed/", views.mark_account_passed, name="mark_account_passed"),
     path("accounts/<int:account_id>/mark-funded/", views.mark_account_funded, name="mark_account_funded"),
     path("accounts/<int:account_id>/delete/", views.delete_account, name="delete_account"),
+    path(
+    "journal/trade/<int:entry_id>/",
+    views.trade_review,
+    name="trade_review",
+),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
