@@ -12,4 +12,5 @@ urlpatterns = [
     path("accounts/<int:account_id>/mark-passed/", api_views.mark_account_passed),
     path("accounts/<int:account_id>/mark-funded/", api_views.mark_account_funded),
     path("events/batch/", api_views.upload_events),
+    path("reconcile/", api_views.reconcile_trades),
 ]

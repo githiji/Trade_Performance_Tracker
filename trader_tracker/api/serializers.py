@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from trading.models import TradeEvent, TradingAccount
+from trading.models import TradeEvent, TradeExecution, TradingAccount
 
 
 class TradingAccountSerializer(serializers.ModelSerializer):
@@ -63,6 +63,30 @@ class TradingAccountSerializer(serializers.ModelSerializer):
         return TradingAccount.objects.create(user=request.user, **validated_data)
 
 
+class TradeExecutionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TradeExecution
+        fields = [
+            "id",
+            "trade",
+            "account",
+            "deal_id",
+            "order_id",
+            "position_id",
+            "execution_type",
+            "side",
+            "volume",
+            "price",
+            "pnl",
+            "commission",
+            "swap",
+            "fee",
+            "executed_at",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+
 class TradeEventSerializer(serializers.ModelSerializer):
     account_number = serializers.ReadOnlyField(source="account.account_number")
 
@@ -73,6 +97,9 @@ class TradeEventSerializer(serializers.ModelSerializer):
             "event_id",
             "account",
             "account_number",
+            "position_id",
+            "deal_id",
+            "order_id",
             "event",
             "status",
             "symbol",
@@ -81,6 +108,9 @@ class TradeEventSerializer(serializers.ModelSerializer):
             "price",
             "profit",
             "message",
+            "raw_data",
+            "processed",
+            "processing_error",
             "event_time",
             "created_at",
             "synced",

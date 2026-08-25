@@ -11,6 +11,7 @@ from .serializers import TradeEventSerializer, TradingAccountSerializer
 from trading.models import TradeEvent, TradingAccount
 from trading.services.account_service import TradingAccountService
 from trading.services.event_processor import create_trades_from_events, process_event
+from trading.services.reconciliation_service import ReconciliationService
 
 
 def _accounts_queryset(user):
@@ -170,12 +171,18 @@ def upload_events(request):
 
     created = 0
     skipped = 0
-    trades_created = 0
+    trades_created = set()
     errors = []
 
     for event_data in request.data:
+        event_id = str(
+            event_data.get("id")
+            or event_data.get("event_id")
+            or event_data.get("deal_id")
+            or event_data.get("deal_ticket")
+            or ""
+        ).strip()
 
-        event_id = str(event_data.get("id") or event_data.get("event_id") or "")
         account_number = str(
             event_data.get("account_login")
             or event_data.get("account_number")
@@ -192,26 +199,59 @@ def upload_events(request):
             payload=event_data,
         )
 
+        position_id = str(
+            event_data.get("position_ticket")
+            or event_data.get("position_id")
+            or event_data.get("broker_ticket")
+            or ""
+        ).strip() or None
+
+        deal_id = str(
+            event_data.get("deal_ticket")
+            or event_data.get("deal_id")
+            or event_data.get("source_ticket")
+            or ""
+        ).strip() or None
+
+        order_id = str(
+            event_data.get("order_ticket")
+            or event_data.get("order_id")
+            or ""
+        ).strip() or None
+
+        raw_data = event_data.get("raw_json") or event_data.get("raw") or event_data
+
         mapped_data = {
-            "event_id": event_id,
+            "event_id": event_id or f"evt-{deal_id or position_id or 'unknown'}",
             "account": account.id if account else None,
+            "position_id": position_id,
+            "deal_id": deal_id,
+            "order_id": order_id,
             "event": event_data.get("event_type") or event_data.get("event", ""),
             "status": event_data.get("status", ""),
             "symbol": event_data.get("symbol", ""),
             "side": event_data.get("side", ""),
             "volume": event_data.get("volume", 0),
             "price": event_data.get("price", 0),
-            "profit": event_data.get("profit") or 0,
+            "profit": event_data.get("profit") if event_data.get("profit") is not None else (event_data.get("pnl") or 0),
             "message": event_data.get("message", ""),
-            "event_time": event_data.get("event_time"),
+            "event_time": event_data.get("event_time") or event_data.get("timestamp"),
+            "raw_data": raw_data if isinstance(raw_data, (dict, list)) else None,
         }
 
-        if TradeEvent.objects.filter(
-            user=request.user,
-            account=account,
-            event_id=event_id,
-        ).exists():
+        existing_event = None
+        if event_id:
+            existing_event = TradeEvent.objects.filter(
+                user=request.user,
+                account=account,
+                event_id=event_id,
+            ).first()
+
+        if existing_event:
             skipped += 1
+            processed_trade = process_event(existing_event)
+            if processed_trade:
+                trades_created.add(processed_trade.id)
             continue
 
         serializer = TradeEventSerializer(data=mapped_data)
@@ -221,17 +261,41 @@ def upload_events(request):
             created += 1
             processed_trade = process_event(event_obj)
             if processed_trade:
-                trades_created += 1
+                trades_created.add(processed_trade.id)
         else:
             errors.append(serializer.errors)
 
     if created:
         additional_trades = create_trades_from_events(request.user)
-        trades_created += len(additional_trades)
+        for t in additional_trades:
+            trades_created.add(t.id)
 
     return Response({
         "created": created,
         "skipped": skipped,
-        "trades_created": trades_created,
+        "trades_created": len(trades_created),
         "errors": errors
+    })
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def reconcile_trades(request):
+    account_id = request.data.get("account_id")
+    account_number = request.data.get("account_number") or request.data.get("account_login")
+
+    accounts = TradingAccount.objects.filter(user=request.user)
+    if account_id:
+        accounts = accounts.filter(id=account_id)
+    elif account_number:
+        accounts = accounts.filter(account_number=account_number)
+
+    results = []
+    for account in accounts:
+        res = ReconciliationService.reconcile_account(request.user, account)
+        results.extend(res)
+
+    return Response({
+        "reconciled_trades": len(results),
+        "results": results
     })

@@ -58,6 +58,152 @@ class UploadEventsTests(APITestCase):
             ).exists()
         )
 
+    def test_upload_events_with_mt5_position_and_partial_closes(self):
+        # 1. Send open deal and partial close deal in one batch
+        response = self.client.post(
+            "/api/events/batch/",
+            [
+                {
+                    "id": "mt5-open-1",
+                    "account_login": "ACCT-99",
+                    "position_ticket": "99901",
+                    "deal_ticket": "deal-99901-1",
+                    "event_type": "deal_opened",
+                    "status": "history",
+                    "symbol": "GBPUSD",
+                    "side": "BUY",
+                    "volume": "1.00",
+                    "price": "1.27000",
+                    "profit": "0.00",
+                    "event_time": "2026-05-03T08:00:00Z",
+                },
+                {
+                    "id": "mt5-part-1",
+                    "account_login": "ACCT-99",
+                    "position_ticket": "99901",
+                    "deal_ticket": "deal-99901-2",
+                    "event_type": "deal_closed",
+                    "status": "history",
+                    "symbol": "GBPUSD",
+                    "side": "SELL",
+                    "volume": "0.30",
+                    "price": "1.27200",
+                    "profit": "60.00",
+                    "event_time": "2026-05-03T08:30:00Z",
+                },
+                # Duplicate partial event in same batch
+                {
+                    "id": "mt5-part-1",
+                    "account_login": "ACCT-99",
+                    "position_ticket": "99901",
+                    "deal_ticket": "deal-99901-2",
+                    "event_type": "deal_closed",
+                    "status": "history",
+                    "symbol": "GBPUSD",
+                    "side": "SELL",
+                    "volume": "0.30",
+                    "price": "1.27200",
+                    "profit": "60.00",
+                    "event_time": "2026-05-03T08:30:00Z",
+                },
+            ],
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["created"], 2)
+        self.assertEqual(response.data["skipped"], 1)
+
+        trade = Trade.objects.get(user=self.user, position_id="99901")
+        self.assertEqual(trade.status, "PARTIALLY_CLOSED")
+        self.assertEqual(trade.initial_volume, Decimal("1.00"))
+        self.assertEqual(trade.closed_volume, Decimal("0.30"))
+        self.assertEqual(trade.remaining_volume, Decimal("0.70"))
+        self.assertEqual(trade.profit_loss, Decimal("60.00"))
+        self.assertEqual(trade.executions.count(), 2)
+
+        # 2. Send final close in second batch
+        response2 = self.client.post(
+            "/api/events/batch/",
+            [
+                {
+                    "id": "mt5-final-1",
+                    "account_login": "ACCT-99",
+                    "position_ticket": "99901",
+                    "deal_ticket": "deal-99901-3",
+                    "event_type": "deal_closed",
+                    "status": "history",
+                    "symbol": "GBPUSD",
+                    "side": "SELL",
+                    "volume": "0.70",
+                    "price": "1.27500",
+                    "profit": "350.00",
+                    "event_time": "2026-05-03T09:00:00Z",
+                }
+            ],
+            format="json",
+        )
+
+        self.assertEqual(response2.status_code, 200)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "CLOSED")
+        self.assertEqual(trade.closed_volume, Decimal("1.00"))
+        self.assertEqual(trade.remaining_volume, Decimal("0.00"))
+        self.assertEqual(trade.profit_loss, Decimal("410.00"))
+        self.assertEqual(trade.executions.count(), 3)
+
+    def test_api_reconcile_endpoint(self):
+        account = TradingAccount.objects.create(user=self.user, account_number="REC-1")
+        trade = Trade.objects.create(
+            unique_id="rec-trade",
+            position_id="rec-101",
+            user=self.user,
+            account=account,
+            date=date(2026, 5, 3),
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.10"),
+            exit_price=Decimal("1.10"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("0.00"),
+        )
+        from trading.models import TradeExecution, ExecutionType
+        TradeExecution.objects.create(
+            trade=trade,
+            account=account,
+            deal_id="d-rec-1",
+            position_id="rec-101",
+            execution_type=ExecutionType.ENTRY,
+            side="BUY",
+            volume=Decimal("1.00"),
+            price=Decimal("1.10000"),
+            pnl=Decimal("0.00"),
+            executed_at="2026-05-03T08:00:00Z",
+        )
+        TradeExecution.objects.create(
+            trade=trade,
+            account=account,
+            deal_id="d-rec-2",
+            position_id="rec-101",
+            execution_type=ExecutionType.FINAL_CLOSE,
+            side="SELL",
+            volume=Decimal("1.00"),
+            price=Decimal("1.10500"),
+            pnl=Decimal("500.00"),
+            executed_at="2026-05-03T09:00:00Z",
+        )
+
+        # Before reconcile: trade profit_loss is 0
+        self.assertEqual(trade.profit_loss, Decimal("0.00"))
+
+        response = self.client.post("/api/reconcile/", {"account_number": "REC-1"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["reconciled_trades"], 1)
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.profit_loss, Decimal("500.00"))
+        self.assertEqual(trade.status, "CLOSED")
+
 
 class TradingAccountApiTests(APITestCase):
     def setUp(self):

@@ -552,10 +552,10 @@ class SameSessionTradeTrackingTests(TestCase):
 
         trades = list(Trade.objects.filter(user=self.user, account=self.account).order_by("id"))
         self.assertEqual(len(trades), 2)
-        self.assertEqual(trades[0].entry_price, Decimal("1.10"))
-        self.assertEqual(trades[0].exit_price, Decimal("1.10"))
-        self.assertEqual(trades[1].entry_price, Decimal("1.10"))
-        self.assertEqual(trades[1].exit_price, Decimal("1.11"))
+        self.assertEqual(trades[0].entry_price, Decimal("1.10000"))
+        self.assertEqual(trades[0].exit_price, Decimal("1.10500"))
+        self.assertEqual(trades[1].entry_price, Decimal("1.10100"))
+        self.assertEqual(trades[1].exit_price, Decimal("1.10600"))
 
     def test_collect_trades_imports_account_and_same_session_trades(self):
         self.client.force_login(self.user)
@@ -1123,6 +1123,373 @@ class DashboardAnalyticsAdvancedTests(TestCase):
         self.assertEqual(response_sec.context["daily_performance"]["best_day"], Decimal("-150.00"))
         self.assertEqual(response_sec.context["daily_performance"]["losing_days_count"], 1)
         self.assertEqual(response_sec.context["daily_performance"]["winning_days_count"], 0)
+
+
+class PartialCloseLifecycleAndSyncTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="partial-trader", password="testpass")
+        self.account_a = TradingAccount.objects.create(
+            user=self.user, account_number="10001", nickname="Account A"
+        )
+        self.account_b = TradingAccount.objects.create(
+            user=self.user, account_number="10002", nickname="Account B"
+        )
+
+    def test_scenario_1_normal_trade(self):
+        from trading.services.event_processor import process_event
+        from trading.models import TradeStatus
+
+        open_ev = TradeEvent.objects.create(
+            user=self.user,
+            account=self.account_a,
+            event_id="s1-open",
+            position_id="7001",
+            deal_id="d-7001-1",
+            event="deal_opened",
+            status="history",
+            symbol="GBPUSD",
+            side="BUY",
+            volume=Decimal("1.00"),
+            price=Decimal("1.27000"),
+            profit=Decimal("0.00"),
+            event_time=datetime(2026, 5, 1, 10, 0, tzinfo=dt_timezone.utc),
+        )
+        trade = process_event(open_ev)
+        self.assertIsNotNone(trade)
+        self.assertEqual(trade.status, TradeStatus.OPEN)
+        self.assertEqual(trade.initial_volume, Decimal("1.00"))
+        self.assertEqual(trade.remaining_volume, Decimal("1.00"))
+        self.assertEqual(trade.executions.count(), 1)
+
+        close_ev = TradeEvent.objects.create(
+            user=self.user,
+            account=self.account_a,
+            event_id="s1-close",
+            position_id="7001",
+            deal_id="d-7001-2",
+            event="deal_closed",
+            status="history",
+            symbol="GBPUSD",
+            side="SELL",
+            volume=Decimal("1.00"),
+            price=Decimal("1.27500"),
+            profit=Decimal("500.00"),
+            event_time=datetime(2026, 5, 1, 12, 0, tzinfo=dt_timezone.utc),
+        )
+        trade = process_event(close_ev)
+        self.assertEqual(trade.status, TradeStatus.CLOSED)
+        self.assertEqual(trade.closed_volume, Decimal("1.00"))
+        self.assertEqual(trade.remaining_volume, Decimal("0.00"))
+        self.assertEqual(trade.profit_loss, Decimal("500.00"))
+        self.assertEqual(trade.executions.count(), 2)
+        self.assertEqual(Trade.objects.filter(user=self.user, account=self.account_a).count(), 1)
+
+    def test_scenario_2_one_partial(self):
+        from trading.services.event_processor import process_event
+        from trading.models import TradeStatus
+
+        # 1. Open 1.00 lot
+        open_ev = TradeEvent.objects.create(
+            user=self.user,
+            account=self.account_a,
+            event_id="s2-open",
+            position_id="7002",
+            deal_id="d-7002-1",
+            event="deal_opened",
+            status="history",
+            symbol="GBPUSD",
+            side="BUY",
+            volume=Decimal("1.00"),
+            price=Decimal("1.27000"),
+            profit=Decimal("0.00"),
+            event_time=datetime(2026, 5, 1, 10, 0, tzinfo=dt_timezone.utc),
+        )
+        trade = process_event(open_ev)
+
+        # 2. Partial Close 0.30 lot @ 1.27200 (+60.00)
+        part_ev = TradeEvent.objects.create(
+            user=self.user,
+            account=self.account_a,
+            event_id="s2-part1",
+            position_id="7002",
+            deal_id="d-7002-2",
+            event="deal_closed",
+            status="history",
+            symbol="GBPUSD",
+            side="SELL",
+            volume=Decimal("0.30"),
+            price=Decimal("1.27200"),
+            profit=Decimal("60.00"),
+            event_time=datetime(2026, 5, 1, 10, 30, tzinfo=dt_timezone.utc),
+        )
+        trade = process_event(part_ev)
+        self.assertEqual(trade.status, TradeStatus.PARTIALLY_CLOSED)
+        self.assertEqual(trade.initial_volume, Decimal("1.00"))
+        self.assertEqual(trade.closed_volume, Decimal("0.30"))
+        self.assertEqual(trade.remaining_volume, Decimal("0.70"))
+        self.assertEqual(trade.profit_loss, Decimal("60.00"))
+        self.assertEqual(trade.exit_price, Decimal("1.27200"))
+
+        # 3. Final Close 0.70 lot @ 1.27500 (+350.00)
+        final_ev = TradeEvent.objects.create(
+            user=self.user,
+            account=self.account_a,
+            event_id="s2-final",
+            position_id="7002",
+            deal_id="d-7002-3",
+            event="deal_closed",
+            status="history",
+            symbol="GBPUSD",
+            side="SELL",
+            volume=Decimal("0.70"),
+            price=Decimal("1.27500"),
+            profit=Decimal("350.00"),
+            event_time=datetime(2026, 5, 1, 11, 0, tzinfo=dt_timezone.utc),
+        )
+        trade = process_event(final_ev)
+        self.assertEqual(trade.status, TradeStatus.CLOSED)
+        self.assertEqual(trade.closed_volume, Decimal("1.00"))
+        self.assertEqual(trade.remaining_volume, Decimal("0.00"))
+        self.assertEqual(trade.profit_loss, Decimal("410.00"))
+        self.assertEqual(trade.executions.count(), 3)
+        self.assertEqual(Trade.objects.filter(user=self.user, account=self.account_a).count(), 1)
+
+    def test_scenario_3_multiple_partials(self):
+        from trading.services.event_processor import process_event
+        from trading.models import TradeStatus
+
+        # Open 1.00 lot @ 1.27000
+        process_event(TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s3-1", position_id="7003",
+            deal_id="d-7003-1", event="deal_opened", status="history", symbol="GBPUSD", side="BUY",
+            volume=Decimal("1.00"), price=Decimal("1.27000"), profit=Decimal("0.00"),
+            event_time=datetime(2026, 5, 1, 10, 0, tzinfo=dt_timezone.utc),
+        ))
+        # Partial 1: 0.30 @ 1.27200 (+60)
+        process_event(TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s3-2", position_id="7003",
+            deal_id="d-7003-2", event="deal_closed", status="history", symbol="GBPUSD", side="SELL",
+            volume=Decimal("0.30"), price=Decimal("1.27200"), profit=Decimal("60.00"),
+            event_time=datetime(2026, 5, 1, 10, 30, tzinfo=dt_timezone.utc),
+        ))
+        # Partial 2: 0.30 @ 1.27400 (+120)
+        process_event(TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s3-3", position_id="7003",
+            deal_id="d-7003-3", event="deal_closed", status="history", symbol="GBPUSD", side="SELL",
+            volume=Decimal("0.30"), price=Decimal("1.27400"), profit=Decimal("120.00"),
+            event_time=datetime(2026, 5, 1, 11, 0, tzinfo=dt_timezone.utc),
+        ))
+        # Partial 3: 0.20 @ 1.27500 (+100)
+        process_event(TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s3-4", position_id="7003",
+            deal_id="d-7003-4", event="deal_closed", status="history", symbol="GBPUSD", side="SELL",
+            volume=Decimal("0.20"), price=Decimal("1.27500"), profit=Decimal("100.00"),
+            event_time=datetime(2026, 5, 1, 11, 30, tzinfo=dt_timezone.utc),
+        ))
+        # Final: 0.20 @ 1.27600 (+120)
+        trade = process_event(TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s3-5", position_id="7003",
+            deal_id="d-7003-5", event="deal_closed", status="history", symbol="GBPUSD", side="SELL",
+            volume=Decimal("0.20"), price=Decimal("1.27600"), profit=Decimal("120.00"),
+            event_time=datetime(2026, 5, 1, 12, 0, tzinfo=dt_timezone.utc),
+        ))
+
+        self.assertEqual(trade.status, TradeStatus.CLOSED)
+        self.assertEqual(trade.initial_volume, Decimal("1.00"))
+        self.assertEqual(trade.closed_volume, Decimal("1.00"))
+        self.assertEqual(trade.remaining_volume, Decimal("0.00"))
+        self.assertEqual(trade.profit_loss, Decimal("400.00")) # 60 + 120 + 100 + 120 = 400
+        # Weighted exit price = (0.3*1.272 + 0.3*1.274 + 0.2*1.275 + 0.2*1.276) / 1.0 = 1.27400
+        self.assertEqual(trade.exit_price, Decimal("1.27400"))
+        self.assertEqual(trade.executions.count(), 5)
+        self.assertEqual(Trade.objects.filter(user=self.user, account=self.account_a).count(), 1)
+
+    def test_scenario_4_duplicate_events(self):
+        from trading.services.event_processor import process_event
+        from trading.models import TradeStatus
+
+        # Open event
+        process_event(TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s4-open", position_id="7004",
+            deal_id="d-7004-1", event="deal_opened", status="history", symbol="EURUSD", side="BUY",
+            volume=Decimal("1.00"), price=Decimal("1.10000"), profit=Decimal("0.00"),
+            event_time=datetime(2026, 5, 1, 10, 0, tzinfo=dt_timezone.utc),
+        ))
+
+        # Partial event sent 1st time
+        part1 = TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s4-part-1", position_id="7004",
+            deal_id="d-7004-2", event="deal_closed", status="history", symbol="EURUSD", side="SELL",
+            volume=Decimal("0.30"), price=Decimal("1.10500"), profit=Decimal("150.00"),
+            event_time=datetime(2026, 5, 1, 10, 30, tzinfo=dt_timezone.utc),
+        )
+        trade = process_event(part1)
+        self.assertEqual(trade.executions.count(), 2)
+        self.assertEqual(trade.profit_loss, Decimal("150.00"))
+
+        # Partial event sent 2nd time (duplicate deal)
+        part2 = TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s4-part-2", position_id="7004",
+            deal_id="d-7004-2", event="deal_closed", status="history", symbol="EURUSD", side="SELL",
+            volume=Decimal("0.30"), price=Decimal("1.10500"), profit=Decimal("150.00"),
+            event_time=datetime(2026, 5, 1, 10, 30, tzinfo=dt_timezone.utc),
+        )
+        trade = process_event(part2)
+        self.assertEqual(trade.executions.count(), 2)
+        self.assertEqual(trade.profit_loss, Decimal("150.00"))
+        self.assertEqual(trade.closed_volume, Decimal("0.30"))
+        self.assertEqual(trade.remaining_volume, Decimal("0.70"))
+
+    def test_scenario_5_out_of_order_events(self):
+        from trading.services.event_processor import process_event
+        from trading.models import TradeStatus
+
+        # 1. Entry arrives (deal 5001, 1.00 lot @ 1.27000)
+        open_ev = TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s5-open", position_id="7005",
+            deal_id="d-7005-1", event="deal_opened", status="history", symbol="GBPUSD", side="BUY",
+            volume=Decimal("1.00"), price=Decimal("1.27000"), profit=Decimal("0.00"),
+            event_time=datetime(2026, 5, 1, 10, 0, tzinfo=dt_timezone.utc),
+        )
+        process_event(open_ev)
+
+        # 2. FINAL close arrives FIRST (deal 5003, 0.40 lot @ 1.27600, pnl=240.00, time 12:00)
+        final_ev = TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s5-final", position_id="7005",
+            deal_id="d-7005-3", event="deal_closed", status="history", symbol="GBPUSD", side="SELL",
+            volume=Decimal("0.40"), price=Decimal("1.27600"), profit=Decimal("240.00"),
+            event_time=datetime(2026, 5, 1, 12, 0, tzinfo=dt_timezone.utc),
+        )
+        trade = process_event(final_ev)
+        self.assertEqual(trade.closed_volume, Decimal("0.40"))
+        self.assertEqual(trade.remaining_volume, Decimal("0.60"))
+        self.assertEqual(trade.status, TradeStatus.PARTIALLY_CLOSED)
+
+        # 3. PARTIAL close arrives LATER (deal 5002, 0.60 lot @ 1.27300, pnl=180.00, time 11:00)
+        part_ev = TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s5-part", position_id="7005",
+            deal_id="d-7005-2", event="deal_closed", status="history", symbol="GBPUSD", side="SELL",
+            volume=Decimal("0.60"), price=Decimal("1.27300"), profit=Decimal("180.00"),
+            event_time=datetime(2026, 5, 1, 11, 0, tzinfo=dt_timezone.utc),
+        )
+        trade = process_event(part_ev)
+
+        self.assertEqual(trade.status, TradeStatus.CLOSED)
+        self.assertEqual(trade.initial_volume, Decimal("1.00"))
+        self.assertEqual(trade.closed_volume, Decimal("1.00"))
+        self.assertEqual(trade.remaining_volume, Decimal("0.00"))
+        self.assertEqual(trade.profit_loss, Decimal("420.00"))
+        # Weighted exit price = (0.6*1.27300 + 0.4*1.27600) / 1.0 = 1.27420
+        self.assertEqual(trade.exit_price, Decimal("1.27420"))
+
+    def test_scenario_6_multiple_accounts(self):
+        from trading.services.event_processor import process_event
+        from trading.models import TradeStatus
+
+        # Account A opens position 8888
+        process_event(TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s6-a-open", position_id="8888",
+            deal_id="d-a-1", event="deal_opened", status="history", symbol="EURUSD", side="BUY",
+            volume=Decimal("1.00"), price=Decimal("1.10000"), profit=Decimal("0.00"),
+            event_time=datetime(2026, 5, 1, 10, 0, tzinfo=dt_timezone.utc),
+        ))
+        # Account B opens identical position 8888
+        process_event(TradeEvent.objects.create(
+            user=self.user, account=self.account_b, event_id="s6-b-open", position_id="8888",
+            deal_id="d-b-1", event="deal_opened", status="history", symbol="EURUSD", side="BUY",
+            volume=Decimal("1.00"), price=Decimal("1.10000"), profit=Decimal("0.00"),
+            event_time=datetime(2026, 5, 1, 10, 0, tzinfo=dt_timezone.utc),
+        ))
+
+        # Account A partially closes (0.50 @ 1.10500, +250)
+        process_event(TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s6-a-part", position_id="8888",
+            deal_id="d-a-2", event="deal_closed", status="history", symbol="EURUSD", side="SELL",
+            volume=Decimal("0.50"), price=Decimal("1.10500"), profit=Decimal("250.00"),
+            event_time=datetime(2026, 5, 1, 11, 0, tzinfo=dt_timezone.utc),
+        ))
+        # Account B fully closes (1.00 @ 1.11000, +1000)
+        process_event(TradeEvent.objects.create(
+            user=self.user, account=self.account_b, event_id="s6-b-close", position_id="8888",
+            deal_id="d-b-2", event="deal_closed", status="history", symbol="EURUSD", side="SELL",
+            volume=Decimal("1.00"), price=Decimal("1.11000"), profit=Decimal("1000.00"),
+            event_time=datetime(2026, 5, 1, 11, 30, tzinfo=dt_timezone.utc),
+        ))
+
+        trade_a = Trade.objects.get(user=self.user, account=self.account_a, position_id="8888")
+        trade_b = Trade.objects.get(user=self.user, account=self.account_b, position_id="8888")
+
+        self.assertEqual(trade_a.status, TradeStatus.PARTIALLY_CLOSED)
+        self.assertEqual(trade_a.remaining_volume, Decimal("0.50"))
+        self.assertEqual(trade_a.profit_loss, Decimal("250.00"))
+
+        self.assertEqual(trade_b.status, TradeStatus.CLOSED)
+        self.assertEqual(trade_b.remaining_volume, Decimal("0.00"))
+        self.assertEqual(trade_b.profit_loss, Decimal("1000.00"))
+
+    def test_scenario_7_rapid_partials(self):
+        from trading.services.event_processor import process_event
+        from trading.models import TradeStatus
+
+        # Open 1.00 lot
+        process_event(TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s7-open", position_id="7007",
+            deal_id="d-7007-1", event="deal_opened", status="history", symbol="GBPUSD", side="BUY",
+            volume=Decimal("1.00"), price=Decimal("1.27000"), profit=Decimal("0.00"),
+            event_time=datetime(2026, 5, 1, 10, 0, 0, tzinfo=dt_timezone.utc),
+        ))
+
+        # Rapid 4 x 0.25 closes in rapid succession (1 second apart)
+        for i in range(1, 5):
+            process_event(TradeEvent.objects.create(
+                user=self.user, account=self.account_a, event_id=f"s7-p{i}", position_id="7007",
+                deal_id=f"d-7007-p{i}", event="deal_closed", status="history", symbol="GBPUSD", side="SELL",
+                volume=Decimal("0.25"), price=Decimal("1.27200") + Decimal(f"0.00100") * i,
+                profit=Decimal("25.00") * i,
+                event_time=datetime(2026, 5, 1, 10, 0, i, tzinfo=dt_timezone.utc),
+            ))
+
+        trade = Trade.objects.get(user=self.user, account=self.account_a, position_id="7007")
+        self.assertEqual(trade.status, TradeStatus.CLOSED)
+        self.assertEqual(trade.initial_volume, Decimal("1.00"))
+        self.assertEqual(trade.closed_volume, Decimal("1.00"))
+        self.assertEqual(trade.remaining_volume, Decimal("0.00"))
+        self.assertEqual(trade.profit_loss, Decimal("250.00")) # 25 + 50 + 75 + 100 = 250
+        self.assertEqual(trade.executions.count(), 5)
+
+    def test_scenario_8_restart_reconnect(self):
+        from trading.services.event_processor import create_trades_from_events, process_event
+        from trading.models import TradeStatus
+
+        # Pre-populate events
+        e1 = TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s8-1", position_id="7008",
+            deal_id="d-7008-1", event="deal_opened", status="history", symbol="EURUSD", side="BUY",
+            volume=Decimal("1.00"), price=Decimal("1.10000"), profit=Decimal("0.00"),
+            event_time=datetime(2026, 5, 1, 10, 0, tzinfo=dt_timezone.utc),
+        )
+        e2 = TradeEvent.objects.create(
+            user=self.user, account=self.account_a, event_id="s8-2", position_id="7008",
+            deal_id="d-7008-2", event="deal_closed", status="history", symbol="EURUSD", side="SELL",
+            volume=Decimal("0.50"), price=Decimal("1.10500"), profit=Decimal("250.00"),
+            event_time=datetime(2026, 5, 1, 10, 30, tzinfo=dt_timezone.utc),
+        )
+
+        # Run 1
+        create_trades_from_events(self.user)
+        trade_count_1 = Trade.objects.filter(user=self.user, account=self.account_a, position_id="7008").count()
+        self.assertEqual(trade_count_1, 1)
+
+        # Re-run / resume synchronization (simulate restart)
+        create_trades_from_events(self.user)
+        trade_count_2 = Trade.objects.filter(user=self.user, account=self.account_a, position_id="7008").count()
+        self.assertEqual(trade_count_2, 1)
+
+        trade = Trade.objects.get(user=self.user, account=self.account_a, position_id="7008")
+        self.assertEqual(trade.closed_volume, Decimal("0.50"))
+        self.assertEqual(trade.remaining_volume, Decimal("0.50"))
+        self.assertEqual(trade.profit_loss, Decimal("250.00"))
+        self.assertEqual(trade.status, TradeStatus.PARTIALLY_CLOSED)
 
 
 
