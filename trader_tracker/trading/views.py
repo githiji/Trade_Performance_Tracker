@@ -22,7 +22,7 @@ def _trade_model_has_field(field_name):
 
 
 def _user_journal_form(user, *args, account_id=None, **kwargs):
-    form = JournalEntryForm(*args, **kwargs)
+    form = JournalEntryForm(*args, user=user, **kwargs)
     queryset = Trade.objects.filter(user=user)
     if account_id:
         queryset = queryset.filter(account_id=account_id)
@@ -94,6 +94,10 @@ def home(request):
     return render(request, "trading/landing.html")
 
 
+def copier_download(request):
+    return render(request, "trading/copier.html")
+
+
 @login_required(login_url="/login")
 def collect_trades(request):
     if request.method == "POST":
@@ -122,6 +126,9 @@ def collect_trades(request):
 
             has_unique_id = _trade_model_has_field("unique_id")
             account = form.cleaned_data.get("account")
+            selected_strategy = form.cleaned_data.get("strategy")
+            followed_strategy = form.cleaned_data.get("followed_strategy", False)
+            strategy_outcome = form.cleaned_data.get("strategy_outcome") or None
             saved_count = 0
 
             for index, trade_data in enumerate(trades):
@@ -151,6 +158,7 @@ def collect_trades(request):
                 create_kwargs = {
                     "user": request.user,
                     "account": account,
+                    "strategy": selected_strategy,
                     "date": trade_data["open_time"],
                     "instrument": trade_data["symbol"],
                     "direction": trade_data["type"],
@@ -159,8 +167,8 @@ def collect_trades(request):
                     "lot_size": trade_data["lot_size"],
                     "notes": notes,
                     "profit_loss": trade_data.get("profit") or trade_data.get("profit_loss", 0.0),
-                    "followed_strategy": form.cleaned_data.get("followed_strategy", False),
-                    "strategy_outcome": form.cleaned_data.get("strategy_outcome") or None,
+                    "followed_strategy": followed_strategy,
+                    "strategy_outcome": strategy_outcome,
                 }
 
                 if has_unique_id and unique_id:
@@ -384,6 +392,12 @@ def journal(request):
 
             entry.save()
 
+            selected_strategy = form.cleaned_data.get("strategy")
+            if selected_strategy and entry.trade:
+                if entry.trade.strategy_id != selected_strategy.id:
+                    entry.trade.strategy = selected_strategy
+                    entry.trade.save(update_fields=["strategy"])
+
             # -------------------------------------------------
             # Save screenshots
             # -------------------------------------------------
@@ -472,6 +486,12 @@ def edit_journal_entry(request, entry_id):
                 entry.user = request.user
                 entry.auto_feedback = generate_ai_feedback(entry.entry, entry.emotion, entry.session)
                 entry.save()
+
+            selected_strategy = form.cleaned_data.get("strategy")
+            if selected_strategy and entry.trade:
+                if entry.trade.strategy_id != selected_strategy.id:
+                    entry.trade.strategy = selected_strategy
+                    entry.trade.save(update_fields=["strategy"])
                 messages.success(request, "Journal entry updated.")
                 return redirect("journal")
         else:
@@ -508,44 +528,235 @@ def delete_trade(request, trade_id):
 @login_required(login_url="/login")
 def strategy_performance(request):
     if request.method == "POST":
-        strategy_name = request.POST.get("strategy_name", "").strip()
-        if strategy_name:
-            Strategy.objects.get_or_create(user=request.user, name=strategy_name)
-        return redirect("strategy")
+        action = request.POST.get("action", "").strip()
 
-    strategies = Strategy.objects.filter(user=request.user).order_by("-total_trades")
+        if action == "assign_unassigned":
+            strategy_id = request.POST.get("target_strategy_id")
+            if strategy_id:
+                target_strat = get_object_or_404(Strategy, id=strategy_id, user=request.user)
+                updated = Trade.objects.filter(user=request.user, strategy__isnull=True).update(strategy=target_strat)
+                messages.success(request, f"Assigned {updated} trade(s) to '{target_strat.name}'.")
+            else:
+                messages.error(request, "Please select a strategy.")
+            return redirect("strategy")
+
+        elif action == "edit":
+            strategy_id = request.POST.get("strategy_id")
+            strategy = get_object_or_404(Strategy, id=strategy_id, user=request.user)
+            name = request.POST.get("strategy_name", "").strip()
+            description = request.POST.get("description", "").strip()
+            is_active = request.POST.get("is_active") in ["on", "true", "1"]
+            if name:
+                strategy.name = name
+                strategy.description = description
+                strategy.is_active = is_active
+                strategy.save(update_fields=["name", "description", "is_active"])
+                messages.success(request, f"Strategy '{name}' updated successfully.")
+            else:
+                messages.error(request, "Strategy name cannot be empty.")
+            return redirect("strategy")
+
+        elif action == "delete":
+            strategy_id = request.POST.get("strategy_id")
+            strategy = get_object_or_404(Strategy, id=strategy_id, user=request.user)
+            name = strategy.name
+            Trade.objects.filter(strategy=strategy).update(strategy=None)
+            strategy.delete()
+            messages.success(request, f"Strategy '{name}' deleted successfully.")
+            return redirect("strategy")
+
+        else:
+            strategy_name = request.POST.get("strategy_name", "").strip()
+            description = request.POST.get("description", "").strip()
+            if strategy_name:
+                strat, created = Strategy.objects.get_or_create(
+                    user=request.user,
+                    name=strategy_name,
+                    defaults={"description": description}
+                )
+                if not created:
+                    if description:
+                        strat.description = description
+                        strat.save(update_fields=["description"])
+                    messages.info(request, f"Strategy '{strategy_name}' already exists.")
+                else:
+                    messages.success(request, f"Strategy '{strategy_name}' created successfully.")
+            return redirect("strategy")
+
+    strategies = Strategy.objects.filter(user=request.user).order_by("-total_trades", "name")
+    user_trades = Trade.objects.filter(user=request.user)
     entries = JournalEntry.objects.filter(user=request.user, followed_strategy=True)
+    all_entries = JournalEntry.objects.filter(user=request.user)
 
-    total_wins = sum(strategy.wins or 0 for strategy in strategies)
-    total_losses = sum(strategy.losses or 0 for strategy in strategies)
-    total_trades = sum(strategy.total_trades or 0 for strategy in strategies)
-    total_pnl = sum(strategy.total_pnl or 0 for strategy in strategies)
+    strategy_items = []
+    total_wins = 0
+    total_losses = 0
+    total_trades = 0
+    total_pnl = Decimal("0")
+    total_gross_profit = Decimal("0")
+    total_gross_loss = Decimal("0")
+
+    for strat in strategies:
+        strat_trades = user_trades.filter(strategy=strat)
+        strat_trade_count = strat_trades.count()
+
+        if (strat.total_trades or 0) > 0:
+            s_trades = strat.total_trades or 0
+            s_wins = strat.wins or 0
+            s_losses = strat.losses or 0
+            s_pnl = Decimal(str(strat.total_pnl or 0))
+        elif strat_trade_count > 0:
+            s_trades = strat_trade_count
+            s_wins = strat_trades.filter(profit_loss__gt=0).count()
+            s_losses = strat_trades.filter(profit_loss__lt=0).count()
+            s_pnl = strat_trades.aggregate(Sum("profit_loss"))["profit_loss__sum"] or Decimal("0")
+        else:
+            s_trades = 0
+            s_wins = strat.wins or 0
+            s_losses = strat.losses or 0
+            s_pnl = Decimal(str(strat.total_pnl or 0))
+
+        if strat_trade_count > 0:
+            gross_profit = strat_trades.filter(profit_loss__gt=0).aggregate(Sum("profit_loss"))["profit_loss__sum"] or Decimal("0")
+            gross_loss = abs(strat_trades.filter(profit_loss__lt=0).aggregate(Sum("profit_loss"))["profit_loss__sum"] or Decimal("0"))
+        else:
+            gross_profit = Decimal(str(s_pnl)) if s_pnl > 0 else Decimal("0")
+            gross_loss = abs(Decimal(str(s_pnl))) if s_pnl < 0 else Decimal("0")
+
+        if gross_loss > Decimal("0"):
+            pf = round(float(gross_profit / gross_loss), 2)
+        elif gross_profit > Decimal("0"):
+            pf = round(float(gross_profit), 2)
+        else:
+            pf = 0.0
+
+        wr = round((s_wins / s_trades) * 100, 1) if s_trades > 0 else (
+            round((s_wins / (s_wins + s_losses)) * 100, 1) if (s_wins + s_losses) > 0 else 0.0
+        )
+        avg_pnl = round(float(s_pnl / s_trades), 2) if s_trades > 0 else 0.0
+
+        total_wins += s_wins
+        total_losses += s_losses
+        total_trades += s_trades
+        total_pnl += s_pnl
+        total_gross_profit += gross_profit
+        total_gross_loss += gross_loss
+
+        strat.effective_trades = s_trades
+        strat.effective_wins = s_wins
+        strat.effective_losses = s_losses
+        strat.effective_win_rate = wr
+        strat.effective_pnl = round(float(s_pnl), 2)
+        strat.effective_profit_factor = pf
+        strat.effective_avg_pnl = avg_pnl
+        strategy_items.append(strat)
+
+    unassigned_count = user_trades.filter(strategy__isnull=True).count()
     total_strategies = strategies.count()
     total_sessions = entries.count()
-    win_rate = (
-        round((total_wins / (total_wins + total_losses)) * 100, 2)
-        if (total_wins + total_losses)
-        else 0
+    total_entries_count = all_entries.count()
+    discipline_score = (
+        round((total_sessions / total_entries_count) * 100, 1)
+        if total_entries_count > 0
+        else (100.0 if total_sessions > 0 else 0.0)
     )
-    top_strategy = strategies.order_by("-total_pnl").first()
 
-    chart_data = {"labels": ["Wins", "Losses"], "data": [total_wins, total_losses]}
+    total_win_loss = total_wins + total_losses
+    overall_win_rate = (
+        round((total_wins / total_win_loss) * 100, 1) if total_win_loss > 0 else 0.0
+    )
+
+    if total_gross_loss > Decimal("0"):
+        overall_profit_factor = round(float(total_gross_profit / total_gross_loss), 2)
+    elif total_gross_profit > Decimal("0"):
+        overall_profit_factor = round(float(total_gross_profit), 2)
+    else:
+        overall_profit_factor = 0.0
+
+    top_strategy = (
+        max(strategy_items, key=lambda s: s.effective_pnl)
+        if (strategy_items and any(s.effective_trades > 0 for s in strategy_items))
+        else strategies.order_by("-total_pnl").first()
+    )
+
+    chart_data = {
+        "labels": ["Wins", "Losses"],
+        "data": [total_wins, total_losses],
+        "win_rate": overall_win_rate,
+        "total_trades": total_trades,
+        "strategies": {
+            "names": [s.name for s in strategy_items],
+            "pnl": [s.effective_pnl for s in strategy_items],
+            "win_rates": [s.effective_win_rate for s in strategy_items],
+            "trades": [s.effective_trades for s in strategy_items],
+            "wins": [s.effective_wins for s in strategy_items],
+            "losses": [s.effective_losses for s in strategy_items],
+        },
+    }
 
     return render(
         request,
         "trading/strategy_stats.html",
         {
-            "strategies": strategies,
+            "strategies": strategy_items,
             "entries": entries,
-            "chart_data": json.dumps(chart_data),
+            "chart_data": json.dumps(chart_data, cls=DjangoJSONEncoder),
+            "chart_data_obj": chart_data,
             "total_strategies": total_strategies,
             "total_trades": total_trades,
-            "total_win_rate": win_rate,
-            "total_pnl": round(total_pnl, 2),
+            "total_wins": total_wins,
+            "total_losses": total_losses,
+            "total_win_rate": overall_win_rate,
+            "total_pnl": round(float(total_pnl), 2),
+            "overall_profit_factor": overall_profit_factor,
             "top_strategy": top_strategy,
             "total_sessions": total_sessions,
+            "discipline_score": discipline_score,
+            "unassigned_trades_count": unassigned_count,
         },
     )
+
+
+@login_required(login_url="/login")
+@require_POST
+def edit_strategy(request, strategy_id):
+    strategy = get_object_or_404(Strategy, id=strategy_id, user=request.user)
+    name = request.POST.get("strategy_name", "").strip()
+    description = request.POST.get("description", "").strip()
+    is_active = request.POST.get("is_active") in ["on", "true", "1"]
+    if name:
+        strategy.name = name
+        strategy.description = description
+        strategy.is_active = is_active
+        strategy.save(update_fields=["name", "description", "is_active"])
+        messages.success(request, f"Strategy '{name}' updated successfully.")
+    else:
+        messages.error(request, "Strategy name cannot be empty.")
+    return redirect("strategy")
+
+
+@login_required(login_url="/login")
+@require_POST
+def delete_strategy(request, strategy_id):
+    strategy = get_object_or_404(Strategy, id=strategy_id, user=request.user)
+    name = strategy.name
+    Trade.objects.filter(strategy=strategy).update(strategy=None)
+    strategy.delete()
+    messages.success(request, f"Strategy '{name}' deleted successfully. Associated trades were preserved.")
+    return redirect("strategy")
+
+
+@login_required(login_url="/login")
+@require_POST
+def assign_unassigned_trades(request):
+    strategy_id = request.POST.get("target_strategy_id")
+    if not strategy_id:
+        messages.error(request, "Please select a strategy.")
+        return redirect("strategy")
+    target_strat = get_object_or_404(Strategy, id=strategy_id, user=request.user)
+    updated = Trade.objects.filter(user=request.user, strategy__isnull=True).update(strategy=target_strat)
+    messages.success(request, f"Assigned {updated} trade(s) to '{target_strat.name}'.")
+    return redirect("strategy")
 
 
 @login_required(login_url="/login")

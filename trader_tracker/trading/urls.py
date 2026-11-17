@@ -7,6 +7,7 @@ from . import views
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("copier/", views.copier_download, name="copier"),
     path("dashboard/", views.dashboard, name="dashboard"),
     path("add/", views.collect_trades, name="add"),
     path("journal/", views.journal, name="journal"),
@@ -15,6 +16,9 @@ urlpatterns = [
     path("trades/<int:trade_id>/delete/", views.delete_trade, name="delete_trade"),
     path("trades/<int:trade_id>/edit/", views.edit_trade, name="edit_trade"),
     path("strategy/", views.strategy_performance, name="strategy"),
+    path("strategy/<int:strategy_id>/edit/", views.edit_strategy, name="edit_strategy"),
+    path("strategy/<int:strategy_id>/delete/", views.delete_strategy, name="delete_strategy"),
+    path("strategy/assign-unassigned/", views.assign_unassigned_trades, name="assign_unassigned_trades"),
     path("accounts/", views.accounts_list, name="accounts_list"),
     path("accounts/add/", views.create_account, name="create_account"),
     path("accounts/<int:account_id>/edit/", views.edit_account, name="edit_account"),

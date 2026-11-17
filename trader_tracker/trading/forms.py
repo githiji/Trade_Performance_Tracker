@@ -1,13 +1,15 @@
 from django import forms
 from django.db.models import Q
 
-from .models import JournalEntry, STRATEGY_OUTCOME_CHOICES, Tag, Trade, TradingAccount, UserProfile,TradeScreenshot
+from .models import JournalEntry, STRATEGY_OUTCOME_CHOICES, Strategy, Tag, Trade, TradingAccount, UserProfile, TradeScreenshot
 
 
 INPUT_CLASS = (
     "w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 "
     "text-slate-900 shadow-sm focus:border-cyan-500 focus:outline-none "
-    "focus:ring-2 focus:ring-cyan-200"
+    "focus:ring-2 focus:ring-cyan-200 dark:border-slate-700 dark:bg-slate-800 "
+    "dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-cyan-400 "
+    "dark:focus:ring-cyan-400/20"
 )
 
 
@@ -65,6 +67,13 @@ class TradeForm(forms.ModelForm):
         label="Trading Account",
         widget=forms.Select(attrs={"class": INPUT_CLASS}),
     )
+    strategy = forms.ModelChoiceField(
+        queryset=Strategy.objects.none(),
+        required=False,
+        label="Strategy Followed",
+        empty_label="Select strategy (optional)",
+        widget=forms.Select(attrs={"class": INPUT_CLASS}),
+    )
     tags = forms.ModelMultipleChoiceField(
         queryset=Tag.objects.none(),
         required=False,
@@ -79,16 +88,19 @@ class TradeForm(forms.ModelForm):
             self.fields["account"].queryset = TradingAccount.objects.filter(
                 user=user, status=TradingAccount.AccountStatus.ACTIVE
             ).order_by("account_number")
+            self.fields["strategy"].queryset = Strategy.objects.filter(user=user).order_by("name")
         else:
             self.fields["tags"].queryset = Tag.objects.none()
             self.fields["account"].queryset = TradingAccount.objects.none()
+            self.fields["strategy"].queryset = Strategy.objects.none()
 
     class Meta:
         model = Trade
-        fields = ["account", "file", "notes", "tags", "followed_strategy", "strategy_outcome"]
+        fields = ["account", "file", "notes", "tags", "strategy", "followed_strategy", "strategy_outcome"]
         widgets = {
             "file": forms.FileInput(attrs={"class": INPUT_CLASS, "accept": ".html,.htm"}),
             "notes": forms.Textarea(attrs={"rows": 3, "class": INPUT_CLASS}),
+            "strategy": forms.Select(attrs={"class": INPUT_CLASS}),
             "followed_strategy": forms.CheckboxInput(
                 attrs={"class": "h-5 w-5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"}
             ),
@@ -102,6 +114,8 @@ class EditTradeForm(forms.ModelForm):
         user = user or getattr(self.instance, "user", None)
         if user is not None:
             self.fields["tags"].queryset = Tag.objects.filter(user=user)
+            self.fields["strategy"].queryset = Strategy.objects.filter(user=user).order_by("name")
+            self.fields["strategy"].empty_label = "Select strategy (optional)"
             # Active accounts plus current historical account if archived/breached
             if self.instance and self.instance.pk and self.instance.account_id:
                 qs = TradingAccount.objects.filter(user=user).filter(
@@ -162,6 +176,14 @@ class StartingBalanceForm(forms.ModelForm):
 
 class JournalEntryForm(forms.ModelForm):
 
+    strategy = forms.ModelChoiceField(
+        queryset=Strategy.objects.none(),
+        required=False,
+        label="Strategy Followed",
+        empty_label="Select strategy (optional)",
+        widget=forms.Select(attrs={"class": INPUT_CLASS}),
+    )
+
     followed_strategy = forms.BooleanField(
         required=False,
         label="Followed Strategy",
@@ -216,6 +238,19 @@ class JournalEntryForm(forms.ModelForm):
             attrs={"class": INPUT_CLASS}
         ),
     )
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        user = user or (self.instance.user if self.instance and self.instance.pk else None)
+        if user:
+            self.fields["strategy"].queryset = Strategy.objects.filter(user=user).order_by("name")
+        elif self.instance and self.instance.trade and self.instance.trade.user:
+            self.fields["strategy"].queryset = Strategy.objects.filter(user=self.instance.trade.user).order_by("name")
+        else:
+            self.fields["strategy"].queryset = Strategy.objects.none()
+
+        if self.instance and self.instance.trade and self.instance.trade.strategy_id:
+            self.fields["strategy"].initial = self.instance.trade.strategy_id
 
     class Meta:
         model = JournalEntry

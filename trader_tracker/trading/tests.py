@@ -1492,4 +1492,196 @@ class PartialCloseLifecycleAndSyncTests(TestCase):
         self.assertEqual(trade.status, TradeStatus.PARTIALLY_CLOSED)
 
 
+class StrategyPerformanceViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="charttrader", password="testpass123")
+        self.client.login(username="charttrader", password="testpass123")
+
+    def test_strategy_performance_page_renders_empty_state(self):
+        response = self.client.get(reverse("strategy"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Strategy Performance")
+        self.assertContains(response, "id=\"strategyChart\"")
+        self.assertContains(response, "id=\"strategyComparisonChart\"")
+        self.assertContains(response, "strategy.js")
+        self.assertContains(response, "strategy-chart-data")
+
+        self.assertEqual(response.context["total_strategies"], 0)
+        self.assertEqual(response.context["total_trades"], 0)
+        self.assertEqual(response.context["total_win_rate"], 0.0)
+        self.assertEqual(response.context["total_pnl"], 0.0)
+
+    def test_create_strategy_via_post(self):
+        response = self.client.post(reverse("strategy"), {
+            "strategy_name": "London Breakout",
+            "description": "07:00 - 09:00 UTC box breakout",
+        })
+        self.assertEqual(response.status_code, 302)
+        strat = Strategy.objects.get(user=self.user, name="London Breakout")
+        self.assertEqual(strat.description, "07:00 - 09:00 UTC box breakout")
+
+    def test_strategy_performance_with_trades_and_stats(self):
+        strat = Strategy.objects.create(user=self.user, name="NY Session")
+        Trade.objects.create(
+            unique_id="t-strat-1",
+            user=self.user,
+            strategy=strat,
+            date=date(2026, 6, 1),
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.1000"),
+            exit_price=Decimal("1.1050"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("150.00"),
+        )
+        Trade.objects.create(
+            unique_id="t-strat-2",
+            user=self.user,
+            strategy=strat,
+            date=date(2026, 6, 2),
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.1000"),
+            exit_price=Decimal("1.0950"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("-50.00"),
+        )
+
+        response = self.client.get(reverse("strategy"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["total_strategies"], 1)
+        self.assertEqual(response.context["total_trades"], 2)
+        self.assertEqual(response.context["total_wins"], 1)
+        self.assertEqual(response.context["total_losses"], 1)
+        self.assertEqual(response.context["total_win_rate"], 50.0)
+        self.assertEqual(response.context["total_pnl"], 100.0)
+
+        chart_data = response.context["chart_data_obj"]
+        self.assertEqual(chart_data["data"], [1, 1])
+        self.assertEqual(chart_data["strategies"]["names"], ["NY Session"])
+        self.assertEqual(chart_data["strategies"]["pnl"], [100.0])
+
+    def test_edit_strategy_via_post(self):
+        strat = Strategy.objects.create(user=self.user, name="Old Name", description="Old desc")
+        response = self.client.post(reverse("edit_strategy", args=[strat.id]), {
+            "strategy_name": "New Name",
+            "description": "Updated rules",
+            "is_active": "on",
+        })
+        self.assertEqual(response.status_code, 302)
+        strat.refresh_from_db()
+        self.assertEqual(strat.name, "New Name")
+        self.assertEqual(strat.description, "Updated rules")
+
+    def test_delete_strategy_preserves_trades(self):
+        strat = Strategy.objects.create(user=self.user, name="To Delete")
+        trade = Trade.objects.create(
+            unique_id="preserve-trade",
+            user=self.user,
+            strategy=strat,
+            date=date(2026, 6, 1),
+            instrument="GBPUSD",
+            direction="BUY",
+            entry_price=Decimal("1.2500"),
+            exit_price=Decimal("1.2550"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("100.00"),
+        )
+        response = self.client.post(reverse("delete_strategy", args=[strat.id]))
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Strategy.objects.filter(id=strat.id).exists())
+        trade.refresh_from_db()
+        self.assertIsNone(trade.strategy)
+
+    def test_assign_unassigned_trades(self):
+        strat = Strategy.objects.create(user=self.user, name="Target Strategy")
+        trade = Trade.objects.create(
+            unique_id="unassigned-trade",
+            user=self.user,
+            strategy=None,
+            date=date(2026, 6, 1),
+            instrument="US30",
+            direction="BUY",
+            entry_price=Decimal("38000"),
+            exit_price=Decimal("38100"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("200.00"),
+        )
+        response = self.client.post(reverse("assign_unassigned_trades"), {
+            "target_strategy_id": strat.id,
+        })
+        self.assertEqual(response.status_code, 302)
+        trade.refresh_from_db()
+        self.assertEqual(trade.strategy, strat)
+
+    def test_collect_trades_page_contains_strategy_field(self):
+        strat_a = Strategy.objects.create(user=self.user, name="Alpha Strategy")
+        strat_b = Strategy.objects.create(user=self.user, name="Beta Strategy")
+        response = self.client.get(reverse("add"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Strategy Followed")
+        self.assertContains(response, "Alpha Strategy")
+        self.assertContains(response, "Beta Strategy")
+
+    def test_collect_trades_with_selected_strategy(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        strat_a = Strategy.objects.create(user=self.user, name="Strategy 1")
+        strat_b = Strategy.objects.create(user=self.user, name="Strategy 2")
+        html_content = b"""
+        <table>
+            <tr>
+                <th>Ticket</th><th>Open Time</th><th>Type</th><th>Size</th>
+                <th>Item</th><th>Price</th><th>S / L</th><th>T / P</th>
+                <th>Close Time</th><th>Price</th><th>Commission</th><th>Taxes</th>
+                <th>Swap</th><th>Profit</th>
+            </tr>
+            <tr>
+                <td>998811</td><td>2026.05.01 09:00:00</td><td>buy</td>
+                <td>0.10</td><td>EURUSD</td><td>1.1000</td><td>0</td>
+                <td>0</td><td>2026.05.01 10:00:00</td><td>1.1050</td>
+                <td>0</td><td>0</td><td>0</td><td>75.00</td>
+            </tr>
+        </table>
+        """
+        uploaded_file = SimpleUploadedFile("report.html", html_content, content_type="text/html")
+        response = self.client.post(reverse("add"), {
+            "file": uploaded_file,
+            "strategy": strat_b.id,
+            "followed_strategy": "on",
+            "strategy_outcome": "W",
+        })
+        self.assertEqual(response.status_code, 302)
+        trade = Trade.objects.get(user=self.user, unique_id="998811")
+        self.assertEqual(trade.strategy, strat_b)
+        self.assertTrue(trade.followed_strategy)
+        self.assertEqual(trade.strategy_outcome, "W")
+
+    def test_journal_entry_with_selected_strategy(self):
+        strat_a = Strategy.objects.create(user=self.user, name="Playbook A")
+        strat_b = Strategy.objects.create(user=self.user, name="Playbook B")
+        trade = Trade.objects.create(
+            unique_id="trade-journal-test",
+            user=self.user,
+            strategy=strat_a,
+            date=date(2026, 6, 1),
+            instrument="EURUSD",
+            direction="BUY",
+            entry_price=Decimal("1.1000"),
+            exit_price=Decimal("1.1050"),
+            lot_size=Decimal("1.00"),
+            profit_loss=Decimal("50.00"),
+        )
+        response = self.client.post(reverse("journal"), {
+            "trade": trade.id,
+            "entry": "Strictly adhered to playbook B rules.",
+            "strategy": strat_b.id,
+            "followed_strategy": "on",
+            "strategy_outcome": "win",
+        })
+        self.assertEqual(response.status_code, 302)
+        trade.refresh_from_db()
+        self.assertEqual(trade.strategy, strat_b)
+
+
+
 
